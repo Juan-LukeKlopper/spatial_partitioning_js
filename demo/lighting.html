@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="description" content="2D raycast lighting demo comparing DDA grid traversal with a naive wall scan in JavaScript.">
+	<meta name="theme-color" content="#090c11">
+	<title>2D light and shadow — Spatial Partitioning</title>
+	<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+	<link rel="stylesheet" href="./style.css">
+</head>
+<body data-mode="grid">
+	<header class="topbar">
+		<a class="back-link" href="./index.html">← All demos</a>
+		<div class="topbar-title">
+			<h1>2D light and shadow</h1>
+			<p>Each ray walks grid cells instead of testing every wall.</p>
+		</div>
+		<div class="segmented" role="group" aria-label="Raycast method">
+			<button id="mode-grid" type="button" aria-pressed="true">Spatial grid</button>
+			<button id="mode-naive" type="button" aria-pressed="false">Naive scan</button>
+		</div>
+	</header>
+
+	<main class="workspace">
+		<section class="stage-wrap">
+			<canvas id="stage" class="stage" width="1200" height="750" aria-label="Live lighting and shadow simulation"></canvas>
+			<div class="stage-hint">Move the pointer to move the light · orbits when idle</div>
+		</section>
+
+		<aside class="panel">
+			<section class="panel-section">
+				<h2>Frame rate</h2>
+				<div class="fps-block">
+					<div class="fps-readout">
+						<span id="fps-value" class="fps-value">60</span>
+						<span class="fps-unit">fps</span>
+					</div>
+					<canvas id="fps-graph" width="292" height="64" aria-label="Frame rate history"></canvas>
+				</div>
+			</section>
+
+			<section class="panel-section">
+				<h2>Live load</h2>
+				<div class="metrics">
+					<div class="metric">
+						<span class="metric-label">Walls</span>
+						<span id="metric-walls" class="metric-value">0</span>
+					</div>
+					<div class="metric">
+						<span class="metric-label">Rays</span>
+						<span id="metric-rays" class="metric-value">0</span>
+					</div>
+					<div class="metric">
+						<span class="metric-label">Occluded rays</span>
+						<span id="metric-hits" class="metric-value">0</span>
+					</div>
+					<div class="metric">
+						<span id="metric-check-label" class="metric-label">Queries / frame</span>
+						<span id="metric-checks" class="metric-value">0</span>
+					</div>
+				</div>
+			</section>
+
+			<section class="panel-section">
+				<h2>Controls</h2>
+				<div class="control-group">
+					<div class="control">
+						<div class="control-head">
+							<label for="rays">Rays</label>
+							<span id="rays-value" class="control-value">720</span>
+						</div>
+						<input id="rays" type="range" min="90" max="1440" step="30" value="720">
+					</div>
+					<div class="control">
+						<div class="control-head">
+							<label for="walls">Walls</label>
+							<span id="walls-value" class="control-value">48</span>
+						</div>
+						<input id="walls" type="range" min="24" max="2000" step="8" value="48">
+					</div>
+					<div class="control">
+						<div class="control-head">
+							<label for="cell-size">Cell size</label>
+							<span id="cell-size-value" class="control-value">80</span>
+						</div>
+						<input id="cell-size" type="range" min="32" max="200" step="8" value="80">
+					</div>
+					<label class="checkbox-row">
+						<input id="show-rays" type="checkbox" checked>
+						Show rays
+					</label>
+				</div>
+			</section>
+
+			<section class="panel-section">
+				<div class="button-row">
+					<button id="shuffle" type="button" class="btn">Shuffle walls</button>
+				</div>
+				<p id="mode-note" class="mode-note">Grid mode walks cells along each ray with DDA.</p>
+			</section>
+		</aside>
+	</main>
+
+	<script src="../src/geometry.js"></script>
+	<script src="../src/gameObject.js"></script>
+	<script src="../src/spatialGrid.js"></script>
+	<script src="./common.js"></script>
+	<script>
+	(function () {
+		const W = 1200;
+		const H = 750;
+		const MAX_DISTANCE = 860;
+
+		const stage = document.getElementById('stage');
+		const ctx = stage.getContext('2d');
+		const graph = new Demo.FpsGraph(document.getElementById('fps-graph'), '#3ddc97');
+
+		const modeGrid = document.getElementById('mode-grid');
+		const modeNaive = document.getElementById('mode-naive');
+		const raysInput = document.getElementById('rays');
+		const wallsInput = document.getElementById('walls');
+		const cellSizeInput = document.getElementById('cell-size');
+		const raysValue = document.getElementById('rays-value');
+		const wallsValue = document.getElementById('walls-value');
+		const cellSizeValue = document.getElementById('cell-size-value');
+		const showRaysInput = document.getElementById('show-rays');
+		const shuffleButton = document.getElementById('shuffle');
+		const modeNote = document.getElementById('mode-note');
+		const fpsValue = document.getElementById('fps-value');
+		const metricWalls = document.getElementById('metric-walls');
+		const metricRays = document.getElementById('metric-rays');
+		const metricHits = document.getElementById('metric-hits');
+		const metricChecks = document.getElementById('metric-checks');
+		const metricCheckLabel = document.getElementById('metric-check-label');
+
+		const state = {
+			mode: 'grid',
+			rays: 720,
+			wallCount: 48,
+			cellSize: 80,
+			showRays: true,
+			walls: [],
+			wallBounds: [],
+			grid: new SpatialGrid(80),
+			seed: 12345,
+			time: 0,
+			pointerActive: false,
+			light: { x: W / 2, y: H / 2, targetX: W / 2, targetY: H / 2 },
+			hitRays: 0,
+			checks: 0,
+			lastHud: 0,
+			lastTime: performance.now()
+		};
+
+		function mulberry32(seed) {
+			return function () {
+				let t = seed += 0x6D2B79F5;
+				t = Math.imul(t ^ (t >>> 15), t | 1);
+				t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+				return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+			};
+		}
+
+		function rebuildGrid() {
+			state.grid = new SpatialGrid(state.cellSize);
+			for (const wall of state.walls) state.grid.insert(wall);
+		}
+
+		function regenerateWalls() {
+			const rng = mulberry32(state.seed);
+			const walls = [];
+			const wallBounds = [];
+			for (let i = 0; i < state.wallCount; i++) {
+				const horizontal = rng() < 0.5;
+				const width = horizontal ? 70 + rng() * 170 : 5 + rng() * 4;
+				const height = horizontal ? 5 + rng() * 4 : 70 + rng() * 170;
+				const wall = new GameObject(
+					rng() * (W - width),
+					rng() * (H - height),
+					width,
+					height
+				);
+				wall.shade = Math.floor(rng() * 3);
+				walls.push(wall);
+				wallBounds.push(wall.getBounds());
+			}
+			state.walls = walls;
+			state.wallBounds = wallBounds;
+			rebuildGrid();
+		}
+
+		function setMode(mode) {
+			state.mode = mode;
+			document.body.dataset.mode = mode;
+			modeGrid.setAttribute('aria-pressed', String(mode === 'grid'));
+			modeNaive.setAttribute('aria-pressed', String(mode === 'naive'));
+			cellSizeInput.disabled = mode !== 'grid';
+			graph.color = mode === 'grid' ? '#3ddc97' : '#ff5c7a';
+			graph.draw();
+			metricCheckLabel.textContent = mode === 'grid' ? 'Queries / frame' : 'Wall tests / frame';
+			modeNote.textContent = mode === 'grid'
+				? 'Grid mode walks cells along each ray with DDA.'
+				: 'Naive mode tests every wall for every ray.';
+			if (mode === 'grid') rebuildGrid();
+		}
+
+		function castRays() {
+			const light = state.light;
+			const rayCount = state.rays;
+			const step = Math.PI * 2 / rayCount;
+			const points = new Array(rayCount);
+			let hitRays = 0;
+
+			if (state.mode === 'grid') {
+				for (let i = 0; i < rayCount; i++) {
+					const angle = i * step;
+					const dx = Math.cos(angle);
+					const dy = Math.sin(angle);
+					const hit = state.grid.raycast(light.x, light.y, dx, dy, MAX_DISTANCE);
+					let distance = MAX_DISTANCE;
+					if (hit) {
+						distance = hit.distance;
+						hitRays++;
+					}
+					const pulled = Math.max(0, distance - 0.4);
+					points[i] = { x: light.x + dx * pulled, y: light.y + dy * pulled };
+				}
+				state.checks = rayCount;
+			} else {
+				const wallBounds = state.wallBounds;
+				for (let i = 0; i < rayCount; i++) {
+					const angle = i * step;
+					const dx = Math.cos(angle);
+					const dy = Math.sin(angle);
+					let distance = MAX_DISTANCE;
+					for (let j = 0; j < wallBounds.length; j++) {
+						const t = Geometry.rayRectIntersect(light.x, light.y, dx, dy, wallBounds[j]);
+						if (t !== null && t < distance) distance = t;
+					}
+					if (distance < MAX_DISTANCE) hitRays++;
+					const pulled = Math.max(0, distance - 0.4);
+					points[i] = { x: light.x + dx * pulled, y: light.y + dy * pulled };
+				}
+				state.checks = rayCount * wallBounds.length;
+			}
+
+			state.hitRays = hitRays;
+			return points;
+		}
+
+		function update(dt) {
+			state.time += dt;
+			const light = state.light;
+			if (!state.pointerActive) {
+				const t = state.time;
+				light.targetX = Demo.clamp(W / 2 + Math.cos(t * 0.53) * W * 0.30 + Math.cos(t * 0.27 + 1.2) * W * 0.10, 70, W - 70);
+				light.targetY = Demo.clamp(H / 2 + Math.sin(t * 0.41) * H * 0.28 + Math.sin(t * 0.19) * H * 0.08, 70, H - 70);
+			}
+			light.x += (light.targetX - light.x) * Math.min(1, dt * 5);
+			light.y += (light.targetY - light.y) * Math.min(1, dt * 5);
+			resolveLightCollision(light);
+		}
+
+		function resolveLightCollision(light) {
+			const wallBounds = state.wallBounds;
+			for (let i = 0; i < wallBounds.length; i++) {
+				const b = wallBounds[i];
+				if (light.x > b.minX - 2 && light.x < b.maxX + 2 && light.y > b.minY - 2 && light.y < b.maxY + 2) {
+					const left = light.x - b.minX;
+					const right = b.maxX - light.x;
+					const bottom = light.y - b.minY;
+					const top = b.maxY - light.y;
+					const min = Math.min(left, right, bottom, top);
+					if (min === left) light.x = b.minX - 4;
+					else if (min === right) light.x = b.maxX + 4;
+					else if (min === bottom) light.y = b.minY - 4;
+					else light.y = b.maxY + 4;
+				}
+			}
+			light.x = Demo.clamp(light.x, 12, W - 12);
+			light.y = Demo.clamp(light.y, 12, H - 12);
+		}
+
+		function render(points) {
+			ctx.fillStyle = '#05080d';
+			ctx.fillRect(0, 0, W, H);
+
+			const shades = ['#22303f', '#293a4d', '#1b2634'];
+			for (const wall of state.walls) {
+				ctx.fillStyle = shades[wall.shade];
+				ctx.fillRect(wall.x, wall.y, wall.width, wall.height);
+			}
+
+			const light = state.light;
+			ctx.save();
+			ctx.globalCompositeOperation = 'lighter';
+			const gradient = ctx.createRadialGradient(light.x, light.y, 0, light.x, light.y, MAX_DISTANCE);
+			gradient.addColorStop(0, 'rgba(255, 241, 205, 0.95)');
+			gradient.addColorStop(0.25, 'rgba(255, 214, 150, 0.62)');
+			gradient.addColorStop(0.65, 'rgba(255, 170, 88, 0.22)');
+			gradient.addColorStop(1, 'rgba(255, 150, 60, 0)');
+
+			ctx.fillStyle = gradient;
+			ctx.beginPath();
+			ctx.moveTo(light.x, light.y);
+			for (const point of points) ctx.lineTo(point.x, point.y);
+			ctx.closePath();
+			ctx.fill();
+
+			if (state.showRays) {
+				ctx.strokeStyle = 'rgba(255, 220, 160, 0.11)';
+				ctx.lineWidth = 1;
+				ctx.beginPath();
+				for (const point of points) {
+					ctx.moveTo(light.x, light.y);
+					ctx.lineTo(point.x, point.y);
+				}
+				ctx.stroke();
+			}
+			ctx.restore();
+
+			ctx.fillStyle = 'rgba(255, 244, 214, 0.2)';
+			ctx.beginPath();
+			ctx.arc(light.x, light.y, 24, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.fillStyle = '#fff2d0';
+			ctx.beginPath();
+			ctx.arc(light.x, light.y, 3.5, 0, Math.PI * 2);
+			ctx.fill();
+		}
+
+		function updateHud(fps, now) {
+			fpsValue.textContent = Math.round(fps);
+			if (now - state.lastHud < 120) return;
+			state.lastHud = now;
+			metricWalls.textContent = Demo.formatNumber(state.walls.length);
+			metricRays.textContent = Demo.formatNumber(state.rays);
+			metricHits.textContent = Demo.formatNumber(state.hitRays);
+			metricChecks.textContent = Demo.formatNumber(state.checks);
+		}
+
+		function frame(now) {
+			const dt = Math.min((now - state.lastTime) / 1000, 0.05);
+			state.lastTime = now;
+			const fps = graph.update(now);
+			update(dt);
+			const points = castRays();
+			render(points);
+			updateHud(fps, now);
+			requestAnimationFrame(frame);
+		}
+
+		modeGrid.addEventListener('click', () => setMode('grid'));
+		modeNaive.addEventListener('click', () => setMode('naive'));
+
+		raysInput.addEventListener('input', () => {
+			state.rays = Number(raysInput.value);
+			raysValue.textContent = Demo.formatNumber(state.rays);
+		});
+
+		wallsInput.addEventListener('input', () => {
+			state.wallCount = Number(wallsInput.value);
+			wallsValue.textContent = Demo.formatNumber(state.wallCount);
+			regenerateWalls();
+		});
+
+		cellSizeInput.addEventListener('input', () => {
+			state.cellSize = Number(cellSizeInput.value);
+			cellSizeValue.textContent = Demo.formatNumber(state.cellSize);
+			if (state.mode === 'grid') rebuildGrid();
+		});
+
+		showRaysInput.addEventListener('change', () => {
+			state.showRays = showRaysInput.checked;
+		});
+
+		shuffleButton.addEventListener('click', () => {
+			state.seed = Math.floor(Math.random() * 1000000) + 1;
+			regenerateWalls();
+		});
+
+		stage.addEventListener('pointermove', event => {
+			const rect = stage.getBoundingClientRect();
+			const x = (event.clientX - rect.left) / rect.width * W;
+			const y = (event.clientY - rect.top) / rect.height * H;
+			state.light.targetX = Demo.clamp(x, 20, W - 20);
+			state.light.targetY = Demo.clamp(y, 20, H - 20);
+			state.pointerActive = true;
+		});
+
+		stage.addEventListener('pointerleave', () => {
+			state.pointerActive = false;
+		});
+
+		setMode('grid');
+		regenerateWalls();
+		state.lastTime = performance.now();
+		requestAnimationFrame(frame);
+	})();
+	</script>
+</body>
+</html>
