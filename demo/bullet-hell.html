@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="description" content="Bullet-hell sandbox comparing spatial grid collision queries with a naive full scan in JavaScript.">
+	<meta name="theme-color" content="#090c11">
+	<title>Bullet-hell sandbox — Spatial Partitioning</title>
+	<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+	<link rel="stylesheet" href="./style.css">
+</head>
+<body data-mode="grid">
+	<header class="topbar">
+		<a class="back-link" href="./index.html">← All demos</a>
+		<div class="topbar-title">
+			<h1>Bullet-hell sandbox</h1>
+			<p>Live projectiles collide with moving targets using grid cells or a full scan.</p>
+		</div>
+		<div class="segmented" role="group" aria-label="Collision method">
+			<button id="mode-grid" type="button" aria-pressed="true">Spatial grid</button>
+			<button id="mode-naive" type="button" aria-pressed="false">Naive scan</button>
+		</div>
+	</header>
+
+	<main class="workspace">
+		<section class="stage-wrap">
+			<canvas id="stage" class="stage" width="1200" height="750" aria-label="Live bullet-hell simulation"></canvas>
+			<div class="stage-hint">Move: mouse or WASD · Space: pause</div>
+			<div id="paused-overlay" class="stage-overlay">Paused</div>
+		</section>
+
+		<aside class="panel">
+			<section class="panel-section">
+				<h2>Frame rate</h2>
+				<div class="fps-block">
+					<div class="fps-readout">
+						<span id="fps-value" class="fps-value">60</span>
+						<span class="fps-unit">fps</span>
+					</div>
+					<canvas id="fps-graph" width="292" height="64" aria-label="Frame rate history"></canvas>
+				</div>
+			</section>
+
+			<section class="panel-section">
+				<h2>Live load</h2>
+				<div class="metrics">
+					<div class="metric">
+						<span class="metric-label">Active bullets</span>
+						<span id="metric-bullets" class="metric-value">0</span>
+					</div>
+					<div class="metric">
+						<span class="metric-label">Targets</span>
+						<span id="metric-enemies" class="metric-value">0</span>
+					</div>
+					<div class="metric">
+						<span id="metric-check-label" class="metric-label">Queries / frame</span>
+						<span id="metric-checks" class="metric-value">0</span>
+					</div>
+					<div class="metric">
+						<span class="metric-label">Targets destroyed</span>
+						<span id="metric-score" class="metric-value">0</span>
+					</div>
+				</div>
+			</section>
+
+			<section class="panel-section">
+				<h2>Controls</h2>
+				<div class="control-group">
+					<div class="control">
+						<div class="control-head">
+							<label for="fire-rate">Fire rate</label>
+							<span id="fire-rate-value" class="control-value">7,200 / s</span>
+						</div>
+						<input id="fire-rate" type="range" min="400" max="12000" step="200" value="7200">
+					</div>
+					<div class="control">
+						<div class="control-head">
+							<label for="enemies">Targets</label>
+							<span id="enemies-value" class="control-value">800</span>
+						</div>
+						<input id="enemies" type="range" min="50" max="1200" step="50" value="800">
+					</div>
+					<div class="control">
+						<div class="control-head">
+							<label for="cell-size">Cell size</label>
+							<span id="cell-size-value" class="control-value">56</span>
+						</div>
+						<input id="cell-size" type="range" min="24" max="140" step="4" value="56">
+					</div>
+				</div>
+			</section>
+
+			<section class="panel-section">
+				<div class="button-row">
+					<button id="toggle-pause" type="button" class="btn btn-secondary">Pause</button>
+					<button id="reset" type="button" class="btn">Reset</button>
+				</div>
+				<p id="mode-note" class="mode-note">Grid mode queries only the cells around each projectile.</p>
+			</section>
+		</aside>
+	</main>
+
+	<script src="../src/geometry.js"></script>
+	<script src="../src/gameObject.js"></script>
+	<script src="../src/spatialGrid.js"></script>
+	<script src="./common.js"></script>
+	<script>
+	(function () {
+		const W = 1200;
+		const H = 750;
+		const ARMS = 6;
+		const MAX_PARTICLES = 420;
+
+		const stage = document.getElementById('stage');
+		const ctx = stage.getContext('2d');
+		const graph = new Demo.FpsGraph(document.getElementById('fps-graph'), '#3ddc97');
+
+		const modeGrid = document.getElementById('mode-grid');
+		const modeNaive = document.getElementById('mode-naive');
+		const fireRateInput = document.getElementById('fire-rate');
+		const enemiesInput = document.getElementById('enemies');
+		const cellSizeInput = document.getElementById('cell-size');
+		const fireRateValue = document.getElementById('fire-rate-value');
+		const enemiesValue = document.getElementById('enemies-value');
+		const cellSizeValue = document.getElementById('cell-size-value');
+		const pauseButton = document.getElementById('toggle-pause');
+		const resetButton = document.getElementById('reset');
+		const pausedOverlay = document.getElementById('paused-overlay');
+		const modeNote = document.getElementById('mode-note');
+		const fpsValue = document.getElementById('fps-value');
+		const metricBullets = document.getElementById('metric-bullets');
+		const metricEnemies = document.getElementById('metric-enemies');
+		const metricChecks = document.getElementById('metric-checks');
+		const metricCheckLabel = document.getElementById('metric-check-label');
+		const metricScore = document.getElementById('metric-score');
+
+		const state = {
+			mode: 'grid',
+			fireRate: 7200,
+			enemyCount: 800,
+			cellSize: 56,
+			paused: false,
+			enemies: [],
+			bullets: [],
+			particles: [],
+			grid: new SpatialGrid(56),
+			ship: { x: W / 2, y: H * 0.56, targetX: W / 2, targetY: H * 0.56 },
+			baseAngle: 0,
+			spawnIndex: 0,
+			emitAccumulator: 0,
+			score: 0,
+			checksPerFrame: 0,
+			lastChecks: 0,
+			lastBulletCount: 0,
+			keys: new Set(),
+			lastTime: performance.now(),
+			lastHud: 0
+		};
+
+		function randomTargetSize() {
+			return 8 + Math.random() * 8;
+		}
+
+		function createEnemy() {
+			const size = randomTargetSize();
+			const enemy = new GameObject(
+				Math.random() * (W - size),
+				Math.random() * (H - size),
+				size,
+				size
+			);
+			enemy.vx = (Math.random() - 0.5) * 90;
+			enemy.vy = (Math.random() - 0.5) * 90;
+			if (Math.abs(enemy.vx) < 12) enemy.vx = enemy.vx < 0 ? -12 : 12;
+			if (Math.abs(enemy.vy) < 12) enemy.vy = enemy.vy < 0 ? -12 : 12;
+			return enemy;
+		}
+
+		function rebuildGrid() {
+			state.grid = new SpatialGrid(state.cellSize);
+			for (const enemy of state.enemies) state.grid.insert(enemy);
+		}
+
+		function adjustEnemies(count) {
+			while (state.enemies.length > count) state.enemies.pop();
+			while (state.enemies.length < count) state.enemies.push(createEnemy());
+			rebuildGrid();
+		}
+
+		function respawnEnemy(enemy) {
+			const oldBounds = enemy.getBounds();
+			const size = randomTargetSize();
+			enemy.width = size;
+			enemy.height = size;
+			enemy.x = Math.random() * (W - size);
+			enemy.y = Math.random() * (H - size);
+			enemy.vx = (Math.random() - 0.5) * 90;
+			enemy.vy = (Math.random() - 0.5) * 90;
+			if (Math.abs(enemy.vx) < 12) enemy.vx = enemy.vx < 0 ? -12 : 12;
+			if (Math.abs(enemy.vy) < 12) enemy.vy = enemy.vy < 0 ? -12 : 12;
+			if (state.mode === 'grid') state.grid.update(enemy, oldBounds);
+		}
+
+		function spawnParticles(enemy) {
+			const cx = enemy.x + enemy.width / 2;
+			const cy = enemy.y + enemy.height / 2;
+			for (let i = 0; i < 8; i++) {
+				if (state.particles.length >= MAX_PARTICLES) return;
+				const angle = Math.random() * Math.PI * 2;
+				const speed = 50 + Math.random() * 190;
+				const life = 0.28 + Math.random() * 0.28;
+				state.particles.push({
+					x: cx,
+					y: cy,
+					vx: Math.cos(angle) * speed,
+					vy: Math.sin(angle) * speed,
+					life,
+					maxLife: life
+				});
+			}
+		}
+
+		function resetSimulation() {
+			state.enemies = [];
+			state.bullets = [];
+			state.particles = [];
+			state.score = 0;
+			state.checksPerFrame = 0;
+			state.emitAccumulator = 0;
+			state.spawnIndex = 0;
+			state.baseAngle = 0;
+			state.ship.x = W / 2;
+			state.ship.y = H * 0.56;
+			state.ship.targetX = state.ship.x;
+			state.ship.targetY = state.ship.y;
+			for (let i = 0; i < state.enemyCount; i++) state.enemies.push(createEnemy());
+			rebuildGrid();
+			graph.reset();
+		}
+
+		function setMode(mode) {
+			state.mode = mode;
+			document.body.dataset.mode = mode;
+			modeGrid.setAttribute('aria-pressed', String(mode === 'grid'));
+			modeNaive.setAttribute('aria-pressed', String(mode === 'naive'));
+			cellSizeInput.disabled = mode !== 'grid';
+			graph.color = mode === 'grid' ? '#3ddc97' : '#ff5c7a';
+			graph.draw();
+			metricCheckLabel.textContent = mode === 'grid' ? 'Queries / frame' : 'Pair tests / frame';
+			modeNote.textContent = mode === 'grid'
+				? 'Grid mode queries only the cells around each projectile.'
+				: 'Naive mode checks every projectile against every target.';
+			if (mode === 'grid') rebuildGrid();
+			state.checksPerFrame = 0;
+		}
+
+		function setPaused(paused) {
+			state.paused = paused;
+			pausedOverlay.classList.toggle('is-visible', paused);
+			pauseButton.textContent = paused ? 'Resume' : 'Pause';
+			graph.reset();
+		}
+
+		function update(dt) {
+			const ship = state.ship;
+			const keys = state.keys;
+			let moveX = 0;
+			let moveY = 0;
+			if (keys.has('a') || keys.has('arrowleft')) moveX -= 1;
+			if (keys.has('d') || keys.has('arrowright')) moveX += 1;
+			if (keys.has('w') || keys.has('arrowup')) moveY -= 1;
+			if (keys.has('s') || keys.has('arrowdown')) moveY += 1;
+			if (moveX !== 0 || moveY !== 0) {
+				const length = Math.hypot(moveX, moveY) || 1;
+				ship.targetX = Demo.clamp(ship.targetX + (moveX / length) * 460 * dt, 24, W - 24);
+				ship.targetY = Demo.clamp(ship.targetY + (moveY / length) * 460 * dt, 24, H - 24);
+			}
+			ship.x += (ship.targetX - ship.x) * Math.min(1, dt * 10);
+			ship.y += (ship.targetY - ship.y) * Math.min(1, dt * 10);
+
+			const enemies = state.enemies;
+			for (const enemy of enemies) {
+				let nx = enemy.x + enemy.vx * dt;
+				let ny = enemy.y + enemy.vy * dt;
+				if (nx < 0 || nx + enemy.width > W) {
+					enemy.vx *= -1;
+					nx = Demo.clamp(nx, 0, W - enemy.width);
+				}
+				if (ny < 0 || ny + enemy.height > H) {
+					enemy.vy *= -1;
+					ny = Demo.clamp(ny, 0, H - enemy.height);
+				}
+				if (state.mode === 'grid') {
+					state.grid.move(enemy, nx, ny);
+				} else {
+					enemy.x = nx;
+					enemy.y = ny;
+				}
+			}
+
+			state.baseAngle += 1.35 * dt;
+			state.emitAccumulator += state.fireRate * dt;
+			while (state.emitAccumulator >= 1) {
+				const angle = state.baseAngle + (state.spawnIndex % ARMS) * (Math.PI * 2 / ARMS) + (Math.random() - 0.5) * 0.05;
+				const speed = 250 + Math.random() * 40;
+				state.bullets.push({
+					x: ship.x,
+					y: ship.y,
+					vx: Math.cos(angle) * speed,
+					vy: Math.sin(angle) * speed
+				});
+				state.spawnIndex++;
+				state.emitAccumulator -= 1;
+			}
+
+			const bullets = state.bullets;
+			const grid = state.grid;
+			let checks = 0;
+			let i = 0;
+			while (i < bullets.length) {
+				const bullet = bullets[i];
+				bullet.x += bullet.vx * dt;
+				bullet.y += bullet.vy * dt;
+
+				if (bullet.x < -12 || bullet.x > W + 12 || bullet.y < -12 || bullet.y > H + 12) {
+					const last = bullets.pop();
+					if (i < bullets.length) bullets[i] = last;
+					continue;
+				}
+
+				let hit = null;
+				if (state.mode === 'grid') {
+					const hits = grid.queryIntersecting(bullet.x - 2, bullet.y - 2, bullet.x + 2, bullet.y + 2);
+					if (hits.length > 0) hit = hits[0];
+				} else {
+					checks += enemies.length;
+					for (let j = 0; j < enemies.length; j++) {
+						const enemy = enemies[j];
+						if (bullet.x >= enemy.x && bullet.x <= enemy.x + enemy.width &&
+							bullet.y >= enemy.y && bullet.y <= enemy.y + enemy.height) {
+							hit = enemy;
+							break;
+						}
+					}
+				}
+
+				if (hit) {
+					state.score++;
+					spawnParticles(hit);
+					respawnEnemy(hit);
+					const last = bullets.pop();
+					if (i < bullets.length) bullets[i] = last;
+					continue;
+				}
+				i++;
+			}
+
+			state.checksPerFrame = state.mode === 'grid' ? bullets.length : checks;
+			state.lastChecks = state.checksPerFrame;
+			state.lastBulletCount = bullets.length;
+
+			const particles = state.particles;
+			let p = 0;
+			while (p < particles.length) {
+				const particle = particles[p];
+				particle.x += particle.vx * dt;
+				particle.y += particle.vy * dt;
+				particle.vx *= 0.97;
+				particle.vy *= 0.97;
+				particle.life -= dt;
+				if (particle.life <= 0) {
+					const last = particles.pop();
+					if (p < particles.length) particles[p] = last;
+					continue;
+				}
+				p++;
+			}
+		}
+
+		function render() {
+			ctx.fillStyle = '#06090e';
+			ctx.fillRect(0, 0, W, H);
+
+			if (state.mode === 'grid') {
+				ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+				ctx.lineWidth = 1;
+				ctx.beginPath();
+				for (let x = 0; x <= W; x += state.cellSize) {
+					ctx.moveTo(x + 0.5, 0);
+					ctx.lineTo(x + 0.5, H);
+				}
+				for (let y = 0; y <= H; y += state.cellSize) {
+					ctx.moveTo(0, y + 0.5);
+					ctx.lineTo(W, y + 0.5);
+				}
+				ctx.stroke();
+			}
+
+			ctx.fillStyle = 'rgba(255, 92, 122, 0.82)';
+			for (const enemy of state.enemies) {
+				ctx.fillRect(enemy.x, enemy.y, enemy.width, enemy.height);
+			}
+			ctx.fillStyle = '#ffd6df';
+			for (const enemy of state.enemies) {
+				ctx.fillRect(enemy.x + enemy.width / 2 - 1.5, enemy.y + enemy.height / 2 - 1.5, 3, 3);
+			}
+
+			ctx.fillStyle = '#7ef6d4';
+			for (const bullet of state.bullets) {
+				ctx.fillRect(bullet.x - 1.1, bullet.y - 1.1, 2.2, 2.2);
+			}
+
+			ctx.fillStyle = '#ffb3c0';
+			for (const particle of state.particles) {
+				const size = 1 + 2 * (particle.life / particle.maxLife);
+				ctx.fillRect(particle.x - size / 2, particle.y - size / 2, size, size);
+			}
+
+			ctx.save();
+			ctx.translate(state.ship.x, state.ship.y);
+			ctx.rotate(state.baseAngle * 0.6);
+			ctx.beginPath();
+			ctx.moveTo(0, -15);
+			ctx.lineTo(11, 12);
+			ctx.lineTo(0, 6);
+			ctx.lineTo(-11, 12);
+			ctx.closePath();
+			ctx.fillStyle = '#e9eef5';
+			ctx.fill();
+			ctx.fillStyle = '#3ddc97';
+			ctx.fillRect(-2.5, -2.5, 5, 5);
+			ctx.restore();
+		}
+
+		function updateHud(fps, now) {
+			fpsValue.textContent = Math.round(fps);
+			if (now - state.lastHud < 100) return;
+			state.lastHud = now;
+			metricBullets.textContent = Demo.formatNumber(state.lastBulletCount);
+			metricEnemies.textContent = Demo.formatNumber(state.enemies.length);
+			metricChecks.textContent = Demo.formatNumber(state.lastChecks);
+			metricScore.textContent = Demo.formatNumber(state.score);
+		}
+
+		function frame(now) {
+			const dt = Math.min((now - state.lastTime) / 1000, 0.05);
+			state.lastTime = now;
+			const fps = graph.update(now);
+			if (!state.paused) update(dt);
+			render();
+			updateHud(fps, now);
+			requestAnimationFrame(frame);
+		}
+
+		modeGrid.addEventListener('click', () => setMode('grid'));
+		modeNaive.addEventListener('click', () => setMode('naive'));
+
+		fireRateInput.addEventListener('input', () => {
+			state.fireRate = Number(fireRateInput.value);
+			fireRateValue.textContent = Demo.formatNumber(state.fireRate) + ' / s';
+		});
+
+		enemiesInput.addEventListener('input', () => {
+			state.enemyCount = Number(enemiesInput.value);
+			enemiesValue.textContent = Demo.formatNumber(state.enemyCount);
+			adjustEnemies(state.enemyCount);
+		});
+
+		cellSizeInput.addEventListener('input', () => {
+			state.cellSize = Number(cellSizeInput.value);
+			cellSizeValue.textContent = Demo.formatNumber(state.cellSize);
+			if (state.mode === 'grid') rebuildGrid();
+		});
+
+		pauseButton.addEventListener('click', () => setPaused(!state.paused));
+		resetButton.addEventListener('click', () => {
+			setPaused(false);
+			resetSimulation();
+		});
+
+		stage.addEventListener('pointermove', event => {
+			const rect = stage.getBoundingClientRect();
+			const x = (event.clientX - rect.left) / rect.width * W;
+			const y = (event.clientY - rect.top) / rect.height * H;
+			state.ship.targetX = Demo.clamp(x, 24, W - 24);
+			state.ship.targetY = Demo.clamp(y, 24, H - 24);
+		});
+
+		window.addEventListener('keydown', event => {
+			if (event.target instanceof HTMLInputElement || event.target instanceof HTMLButtonElement) return;
+			const key = event.key.toLowerCase();
+			if (key === ' ') {
+				event.preventDefault();
+				setPaused(!state.paused);
+				return;
+			}
+			if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
+				event.preventDefault();
+				state.keys.add(key);
+			}
+		});
+
+		window.addEventListener('keyup', event => {
+			state.keys.delete(event.key.toLowerCase());
+		});
+
+		setMode('grid');
+		resetSimulation();
+		state.lastTime = performance.now();
+		requestAnimationFrame(frame);
+	})();
+	</script>
+</body>
+</html>
