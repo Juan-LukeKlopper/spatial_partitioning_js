@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="description" content="Live benchmark comparing spatial grid, quadtree, and brute-force indexes on identical objects and queries.">
+	<meta name="theme-color" content="#090c11">
+	<title>Spatial index arena — Spatial Partitioning</title>
+	<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+	<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+	<div class="arena">
+		<div class="arena-top">
+			<a class="back-link" href="./index.html">← All demos</a>
+		</div>
+
+		<header class="arena-heading">
+			<h1>Spatial index arena</h1>
+			<p>Grid, quadtree and brute force run the same objects and the same queries. Build time is measured separately from query time, and results are checked against the baseline.</p>
+		</header>
+
+		<section class="arena-controls">
+			<div class="control">
+				<div class="control-head">
+					<label for="object-count">Objects</label>
+					<span id="object-count-value" class="control-value">10,000</span>
+				</div>
+				<input id="object-count" type="range" min="1000" max="50000" step="1000" value="10000">
+			</div>
+			<div class="control">
+				<div class="control-head">
+					<label for="query-count">Queries</label>
+					<span id="query-count-value" class="control-value">500</span>
+				</div>
+				<input id="query-count" type="range" min="100" max="1000" step="100" value="500">
+			</div>
+			<div class="control">
+				<div class="control-head">
+					<span>Query type</span>
+				</div>
+				<div class="segmented" role="group" aria-label="Query type">
+					<button id="type-intersect" type="button" aria-pressed="true">Intersection</button>
+					<button id="type-circle" type="button" aria-pressed="false">Circle</button>
+					<button id="type-nearest" type="button" aria-pressed="false">Nearest</button>
+				</div>
+			</div>
+			<button id="run" type="button" class="btn">Run benchmark</button>
+		</section>
+
+		<section class="arena-summary">
+			<p id="summary" aria-live="polite">Running the first benchmark…</p>
+		</section>
+
+		<div class="arena-grid">
+			<section class="arena-chart-wrap">
+				<h2>Query time</h2>
+				<p class="arena-chart-note">Total milliseconds for all queries over the whole workload. Bar length is logarithmic.</p>
+				<canvas id="bench-chart" width="900" height="432" aria-label="Benchmark query time chart"></canvas>
+			</section>
+
+			<section class="arena-results">
+				<div class="result-row" data-index="grid">
+					<div>
+						<div class="result-name">Spatial grid</div>
+						<div id="grid-detail" class="result-detail">Waiting for results</div>
+					</div>
+					<div>
+						<div id="grid-ms" class="result-ms">—</div>
+						<div id="grid-speedup" class="result-speedup">—</div>
+					</div>
+				</div>
+				<div class="result-row" data-index="quad">
+					<div>
+						<div class="result-name">Quadtree</div>
+						<div id="quad-detail" class="result-detail">Waiting for results</div>
+					</div>
+					<div>
+						<div id="quad-ms" class="result-ms">—</div>
+						<div id="quad-speedup" class="result-speedup">—</div>
+					</div>
+				</div>
+				<div class="result-row" data-index="brute">
+					<div>
+						<div class="result-name">Brute force</div>
+						<div id="brute-detail" class="result-detail">Waiting for results</div>
+					</div>
+					<div>
+						<div id="brute-ms" class="result-ms">—</div>
+						<div id="brute-speedup" class="result-speedup">baseline</div>
+					</div>
+				</div>
+				<div id="verify" class="verify-line" role="status">Results not verified yet.</div>
+			</section>
+		</div>
+	</div>
+
+	<script src="../src/geometry.js"></script>
+	<script src="../src/gameObject.js"></script>
+	<script src="../src/spatialGrid.js"></script>
+	<script src="../src/quadtree.js"></script>
+	<script src="../src/bruteForceIndex.js"></script>
+	<script src="./common.js"></script>
+	<script>
+	(function () {
+		const WORLD_SIZE = 2000;
+		const CELL_SIZE = 64;
+		const NEAREST_COUNT = 3;
+
+		const typeLabels = {
+			intersect: 'rectangle intersection',
+			circle: 'circle intersection',
+			nearest: 'nearest-neighbor'
+		};
+
+		const defs = [
+			{
+				id: 'grid',
+				name: 'Spatial grid',
+				color: '#3ddc97',
+				create: () => new SpatialGrid(CELL_SIZE)
+			},
+			{
+				id: 'quad',
+				name: 'Quadtree',
+				color: '#f2b84b',
+				create: () => new Quadtree({ x: 0, y: 0, width: WORLD_SIZE, height: WORLD_SIZE, capacity: 8, maxDepth: 8 })
+			},
+			{
+				id: 'brute',
+				name: 'Brute force',
+				color: '#ff5c7a',
+				create: () => new BruteForceIndex()
+			}
+		];
+
+		const objectCountInput = document.getElementById('object-count');
+		const queryCountInput = document.getElementById('query-count');
+		const objectCountValue = document.getElementById('object-count-value');
+		const queryCountValue = document.getElementById('query-count-value');
+		const typeButtons = {
+			intersect: document.getElementById('type-intersect'),
+			circle: document.getElementById('type-circle'),
+			nearest: document.getElementById('type-nearest')
+		};
+		const runButton = document.getElementById('run');
+		const summary = document.getElementById('summary');
+		const verifyLine = document.getElementById('verify');
+		const chartCanvas = document.getElementById('bench-chart');
+		const chartCtx = chartCanvas.getContext('2d');
+
+		const state = {
+			objectCount: 10000,
+			queryCount: 500,
+			queryType: 'intersect',
+			running: false,
+			chartResults: null,
+			chartProgress: 0,
+			chartAnimation: null
+		};
+
+		function mulberry32(seed) {
+			return function () {
+				let t = seed += 0x6D2B79F5;
+				t = Math.imul(t ^ (t >>> 15), t | 1);
+				t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+				return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+			};
+		}
+
+		function nextPaint() {
+			return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+		}
+
+		function createObjects(count) {
+			const rng = mulberry32(1337);
+			const objects = [];
+			for (let i = 0; i < count; i++) {
+				const width = 4 + rng() * 8;
+				const height = 4 + rng() * 8;
+				const obj = new GameObject(
+					rng() * (WORLD_SIZE - width),
+					rng() * (WORLD_SIZE - height),
+					width,
+					height
+				);
+				obj.id = i;
+				objects.push(obj);
+			}
+			return objects;
+		}
+
+		function createQueries(count, type) {
+			const seed = type === 'intersect' ? 211 : type === 'circle' ? 307 : 401;
+			const rng = mulberry32(seed);
+			const queries = [];
+			for (let i = 0; i < count; i++) {
+				if (type === 'intersect') {
+					const width = 20 + rng() * 80;
+					const height = 20 + rng() * 80;
+					const x = rng() * (WORLD_SIZE - width);
+					const y = rng() * (WORLD_SIZE - height);
+					queries.push({ minX: x, minY: y, maxX: x + width, maxY: y + height });
+				} else if (type === 'circle') {
+					queries.push({ cx: rng() * WORLD_SIZE, cy: rng() * WORLD_SIZE, radius: 20 + rng() * 70 });
+				} else {
+					queries.push({ x: rng() * WORLD_SIZE, y: rng() * WORLD_SIZE });
+				}
+			}
+			return queries;
+		}
+
+		function sortedIds(objects) {
+			return objects.map(obj => obj.id).sort((a, b) => a - b).join(',');
+		}
+
+		async function benchmarkIndex(def, objects, queries, type) {
+			await nextPaint();
+			const index = def.create();
+
+			const buildStart = performance.now();
+			for (let i = 0; i < objects.length; i++) index.insert(objects[i]);
+			const buildMs = performance.now() - buildStart;
+
+			await nextPaint();
+			const sample = [];
+			let checksum = 0;
+			const queryStart = performance.now();
+
+			if (type === 'intersect') {
+				for (let i = 0; i < queries.length; i++) {
+					const q = queries[i];
+					const results = index.queryIntersecting(q.minX, q.minY, q.maxX, q.maxY);
+					checksum += results.length;
+					if (i < 20) sample.push(sortedIds(results));
+				}
+			} else if (type === 'circle') {
+				for (let i = 0; i < queries.length; i++) {
+					const q = queries[i];
+					const results = index.queryCircle(q.cx, q.cy, q.radius);
+					checksum += results.length;
+					if (i < 20) sample.push(sortedIds(results));
+				}
+			} else {
+				for (let i = 0; i < queries.length; i++) {
+					const q = queries[i];
+					const results = index.nearest(q.x, q.y, NEAREST_COUNT);
+					checksum += results.length;
+					if (i < 20) {
+						sample.push(results
+							.map(obj => Geometry.pointRectDistanceSq(q.x, q.y, obj.getBounds()))
+							.sort((a, b) => a - b));
+					}
+				}
+			}
+
+			const queryMs = performance.now() - queryStart;
+			return {
+				def,
+				buildMs,
+				queryMs,
+				queriesPerSec: queries.length / (queryMs / 1000),
+				checksum,
+				sample
+			};
+		}
+
+		function verifyResults(results, type) {
+			const brute = results.find(result => result.def.id === 'brute');
+			for (const result of results) {
+				if (result === brute) continue;
+				if (result.checksum !== brute.checksum) return false;
+				if (type === 'nearest') {
+					if (result.sample.length !== brute.sample.length) return false;
+					for (let i = 0; i < brute.sample.length; i++) {
+						const expected = brute.sample[i];
+						const actual = result.sample[i];
+						if (expected.length !== actual.length) return false;
+						for (let j = 0; j < expected.length; j++) {
+							if (Math.abs(expected[j] - actual[j]) > 1e-6) return false;
+						}
+					}
+				} else {
+					for (let i = 0; i < brute.sample.length; i++) {
+						if (brute.sample[i] !== result.sample[i]) return false;
+					}
+				}
+			}
+			return true;
+		}
+
+		function setControlsDisabled(disabled) {
+			objectCountInput.disabled = disabled;
+			queryCountInput.disabled = disabled;
+			runButton.disabled = disabled;
+			for (const key of Object.keys(typeButtons)) typeButtons[key].disabled = disabled;
+		}
+
+		function setQueryType(type) {
+			state.queryType = type;
+			for (const key of Object.keys(typeButtons)) {
+				typeButtons[key].setAttribute('aria-pressed', String(key === type));
+			}
+		}
+
+		function drawChart(results, progress) {
+			const ctx = chartCtx;
+			const width = chartCanvas.width;
+			const height = chartCanvas.height;
+			ctx.clearRect(0, 0, width, height);
+			ctx.fillStyle = '#11161f';
+			ctx.fillRect(0, 0, width, height);
+
+			if (!results || results.length === 0) {
+				ctx.fillStyle = '#8b97a8';
+				ctx.font = '15px system-ui, sans-serif';
+				ctx.fillText('Benchmark results will appear here.', 32, height / 2);
+				return;
+			}
+
+			const values = results.map(result => Math.max(result.queryMs, 0.001));
+			const maxValue = Math.max(...values);
+			const logMin = -1;
+			const logMax = Math.max(2, Math.ceil(Math.log10(maxValue)));
+			const plotX = 190;
+			const plotWidth = width - plotX - 140;
+			const rowHeight = 112;
+			const top = 36;
+			const barHeight = 58;
+
+			const formatTick = exponent => {
+				const value = Math.pow(10, exponent);
+				if (value >= 1000) return (value / 1000) + ' s';
+				if (value >= 1) return value + ' ms';
+				return value.toFixed(1) + ' ms';
+			};
+
+			ctx.font = '13px system-ui, sans-serif';
+			ctx.textBaseline = 'middle';
+			for (let exponent = logMin; exponent <= logMax; exponent++) {
+				const ratio = (exponent - logMin) / (logMax - logMin);
+				const x = plotX + ratio * plotWidth;
+				ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+				ctx.fillRect(x, top - 14, 1, rowHeight * results.length - 8);
+				ctx.fillStyle = '#8b97a8';
+				ctx.fillText(formatTick(exponent), x - 16, height - 22);
+			}
+
+			results.forEach((result, index) => {
+				const y = top + index * rowHeight;
+				const value = Math.max(result.queryMs, 0.001);
+				const ratio = (Math.log10(value) - logMin) / (logMax - logMin);
+				const barWidth = Math.max(4, Math.min(plotWidth, plotWidth * ratio * progress));
+
+				ctx.fillStyle = '#e9eef5';
+				ctx.font = '600 17px system-ui, sans-serif';
+				ctx.textBaseline = 'middle';
+				ctx.fillText(result.def.name, 24, y + barHeight / 2);
+
+				ctx.fillStyle = result.def.color;
+				ctx.fillRect(plotX, y, barWidth, barHeight);
+
+				ctx.fillStyle = '#e9eef5';
+				ctx.font = '600 16px system-ui, sans-serif';
+				ctx.textBaseline = 'middle';
+				const label = Demo.formatMs(result.queryMs);
+				ctx.fillText(label, plotX + barWidth + 12, y + barHeight / 2);
+			});
+
+			ctx.fillStyle = '#8b97a8';
+			ctx.font = '13px system-ui, sans-serif';
+			ctx.textBaseline = 'alphabetic';
+			ctx.fillText('Query time (log scale)', plotX, height - 4);
+		}
+
+		function animateChart(results) {
+			if (state.chartAnimation) cancelAnimationFrame(state.chartAnimation);
+			const start = performance.now();
+			const duration = 520;
+			const step = now => {
+				const t = Math.min(1, (now - start) / duration);
+				const eased = 1 - Math.pow(1 - t, 3);
+				state.chartProgress = eased;
+				drawChart(results, eased);
+				if (t < 1) {
+					state.chartAnimation = requestAnimationFrame(step);
+				} else {
+					state.chartAnimation = null;
+				}
+			};
+			state.chartAnimation = requestAnimationFrame(step);
+		}
+
+		function renderResults(results, verified) {
+			const brute = results.find(result => result.def.id === 'brute');
+			for (const result of results) {
+				const id = result.def.id;
+				const msEl = document.getElementById(id + '-ms');
+				const detailEl = document.getElementById(id + '-detail');
+				const speedupEl = document.getElementById(id + '-speedup');
+				msEl.textContent = Demo.formatMs(result.queryMs);
+				detailEl.textContent = 'Build ' + Demo.formatMs(result.buildMs) + ' · ' + Demo.formatNumber(result.queriesPerSec) + ' queries/s';
+				if (id === 'brute') {
+					speedupEl.textContent = 'baseline';
+				} else {
+					const speedup = brute.queryMs / Math.max(result.queryMs, 0.0001);
+					speedupEl.innerHTML = '<strong>' + speedup.toFixed(1) + '×</strong> faster';
+				}
+			}
+
+			const winner = results.reduce((best, result) => result.queryMs < best.queryMs ? result : best, results[0]);
+			const winnerSpeedup = brute.queryMs / Math.max(winner.queryMs, 0.0001);
+			let sentence = winner.def.name + ' answered ' +
+				Demo.formatNumber(state.queryCount) + ' ' + typeLabels[state.queryType] +
+				' queries over ' + Demo.formatNumber(state.objectCount) + ' objects in ' +
+				Demo.formatMs(winner.queryMs) + '.';
+			if (winner.def.id !== 'brute') {
+				sentence += ' That is ' + winnerSpeedup.toFixed(1) + '× faster than brute force.';
+			}
+			summary.textContent = sentence;
+
+			verifyLine.textContent = verified
+				? 'Results verified: all indexes returned identical answers on sampled queries and matching totals.'
+				: 'Result mismatch detected between indexes.';
+			verifyLine.classList.toggle('is-ok', verified);
+			verifyLine.classList.toggle('is-bad', !verified);
+
+			state.chartResults = results;
+			animateChart(results);
+		}
+
+		async function runBenchmark() {
+			if (state.running) return;
+			state.running = true;
+			setControlsDisabled(true);
+			runButton.textContent = 'Running…';
+			verifyLine.textContent = 'Running benchmark…';
+			verifyLine.classList.remove('is-ok', 'is-bad');
+
+			const objects = createObjects(state.objectCount);
+			const queries = createQueries(state.queryCount, state.queryType);
+			const results = [];
+
+			for (const def of defs) {
+				summary.textContent = 'Running ' + def.name + ' on ' +
+					Demo.formatNumber(state.queryCount) + ' queries…';
+				const result = await benchmarkIndex(def, objects, queries, state.queryType);
+				results.push(result);
+			}
+
+			const verified = verifyResults(results, state.queryType);
+			renderResults(results, verified);
+
+			runButton.textContent = 'Run benchmark';
+			setControlsDisabled(false);
+			state.running = false;
+		}
+
+		objectCountInput.addEventListener('input', () => {
+			state.objectCount = Number(objectCountInput.value);
+			objectCountValue.textContent = Demo.formatNumber(state.objectCount);
+		});
+		objectCountInput.addEventListener('change', runBenchmark);
+
+		queryCountInput.addEventListener('input', () => {
+			state.queryCount = Number(queryCountInput.value);
+			queryCountValue.textContent = Demo.formatNumber(state.queryCount);
+		});
+		queryCountInput.addEventListener('change', runBenchmark);
+
+		for (const key of Object.keys(typeButtons)) {
+			typeButtons[key].addEventListener('click', () => {
+				setQueryType(key);
+				runBenchmark();
+			});
+		}
+
+		runButton.addEventListener('click', runBenchmark);
+
+		drawChart(null, 0);
+		runBenchmark();
+	})();
+	</script>
+</body>
+</html>
