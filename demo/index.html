@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="description" content="Interactive demos for a grid-based spatial partitioning library in JavaScript: bullet-hell collision, 2D raycast lighting, and spatial index benchmarks.">
+	<meta name="theme-color" content="#090c11">
+	<title>Spatial Partitioning — Live demos</title>
+	<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+	<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+	<div class="hub">
+		<nav class="hub-nav">
+			<a class="wordmark" href="./index.html">spatial-partitioning</a>
+			<a class="nav-link" href="../README.md">README</a>
+		</nav>
+
+		<header class="hub-hero">
+			<h1>Spatial partitioning, made visible.</h1>
+			<p>A tiny JavaScript spatial index — watching queries run is how you see the difference between scanning everything and asking the right cells.</p>
+		</header>
+
+		<div class="demo-index">
+			<a class="demo-row demo-row--grid" href="./bullet-hell.html">
+				<h2>Bullet-hell sandbox</h2>
+				<p>Thousands of live projectiles, hundreds of moving targets. Toggle between grid queries and a full scan and watch the frame rate answer.</p>
+				<span class="demo-meta">Open demo</span>
+			</a>
+			<a class="demo-row demo-row--naive" href="./lighting.html">
+				<h2>2D light and shadow</h2>
+				<p>Hundreds of rays against dozens of walls. The grid accelerates each raycast; the naive path tests every wall on every ray.</p>
+				<span class="demo-meta">Open demo</span>
+			</a>
+			<a class="demo-row demo-row--quad" href="./arena.html">
+				<h2>Spatial index arena</h2>
+				<p>Grid, quadtree and brute force behind one interface, benchmarked live on the same objects and queries with verified results.</p>
+				<span class="demo-meta">Open demo</span>
+			</a>
+		</div>
+
+		<section class="hub-usage">
+			<div>
+				<h2>Use it from Node or the browser.</h2>
+				<p>Insert an object, query it back. The library ships as CommonJS with browser globals for the demos, and no build step.</p>
+			</div>
+			<pre><code>const { GameObject, SpatialGrid, Quadtree } = require('./index');
+
+const grid = new SpatialGrid(64);
+const ship = new GameObject(100, 100, 12, 12);
+
+grid.insert(ship);
+grid.queryIntersecting(80, 80, 160, 160);
+grid.queryCircle(110, 110, 40);
+grid.nearest(120, 120, 3);
+grid.raycast(0, 100, 1, 0, 500);
+grid.move(ship, 140, 100);</code></pre>
+		</section>
+	</div>
+</body>
+</html>
