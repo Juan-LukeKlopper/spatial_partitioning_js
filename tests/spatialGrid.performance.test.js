@@ -14,9 +14,9 @@ function generateRandomObjects(grid, numObjects, maxX, maxY) {
 }
 
 // Test with a much larger grid and more objects
-test('Insert 1000 objects into a large 1000x1000 grid', () => {
+test('Insert 1_000_000 objects into a large 1000x1000 grid', () => {
 	const grid = new SpatialGrid(10);  // Grid with 10x10 cells
-	const numObjects = 1000;           // Insert 1000 objects
+	const numObjects = 1000000;           // Insert 1,000,000 objects
 	const maxGridSize = 1000;          // Grid covers 1000x1000 units
 
 	generateRandomObjects(grid, numObjects, maxGridSize, maxGridSize);
