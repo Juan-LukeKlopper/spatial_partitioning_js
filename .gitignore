@@ -1,1 +1,7 @@
 node_modules/*
+docs/
+.commandcode/
+coverage/
+_site/
+*.tgz
+.DS_Store
