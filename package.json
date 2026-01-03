@@ -1,14 +1,48 @@
 {
   "name": "spatial-partitioning",
   "version": "1.0.0",
+  "description": "Grid-based spatial partitioning for 2D objects with AABB, circle, nearest-neighbor and raycast queries, plus a quadtree and brute-force baseline.",
   "main": "index.js",
+  "files": [
+    "index.js",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage"
   },
-  "keywords": [],
-  "author": "Juan-luke Klopper",
+  "jest": {
+    "testEnvironment": "node",
+    "collectCoverageFrom": [
+      "index.js",
+      "src/**/*.js"
+    ]
+  },
+  "keywords": [
+    "spatial-partitioning",
+    "spatial-hash",
+    "spatial-index",
+    "quadtree",
+    "collision-detection",
+    "raycasting",
+    "javascript"
+  ],
+  "author": "Juan-Luke Klopper",
   "license": "ISC",
-  "description": "",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Juan-LukeKlopper/spatial_partitioning_js.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Juan-LukeKlopper/spatial_partitioning_js/issues"
+  },
+  "homepage": "https://Juan-LukeKlopper.github.io/spatial_partitioning_js/",
+  "engines": {
+    "node": ">=18"
+  },
   "devDependencies": {
     "jest": "^29.7.0"
   }
