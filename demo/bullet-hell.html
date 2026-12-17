@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<meta name="description" content="Bullet-hell sandbox comparing spatial grid collision queries with a naive full scan in JavaScript.">
 	<meta name="theme-color" content="#e4ede7">
 	<title>Bullet-hell sandbox — Spatial Partitioning</title>
@@ -24,9 +24,9 @@
 
 	<main class="workspace">
 		<section class="stage-wrap">
-			<canvas id="stage" class="stage" width="1200" height="750" aria-label="Live bullet-hell simulation"></canvas>
-			<div class="stage-hint">Move: mouse or WASD · Space: pause</div>
-			<div id="paused-overlay" class="stage-overlay">Paused</div>
+			<canvas id="stage" class="stage" width="1200" height="750" tabindex="0" aria-describedby="stage-hint" aria-label="Live bullet-hell simulation"></canvas>
+			<div id="stage-hint" class="stage-hint">Move: mouse or WASD · Space: pause</div>
+			<div id="paused-overlay" class="stage-overlay" role="button" tabindex="0" aria-label="Resume simulation">Paused</div>
 		</section>
 
 		<aside class="panel">
@@ -114,6 +114,7 @@
 		const stage = document.getElementById('stage');
 		const ctx = stage.getContext('2d');
 		const graph = new Demo.FpsGraph(document.getElementById('fps-graph'), '#096f4c');
+		const coarsePointer = window.matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 
 		const modeGrid = document.getElementById('mode-grid');
 		const modeNaive = document.getElementById('mode-naive');
@@ -257,6 +258,7 @@
 		function setPaused(paused) {
 			state.paused = paused;
 			pausedOverlay.classList.toggle('is-visible', paused);
+			pausedOverlay.textContent = paused ? `Paused · ${coarsePointer ? 'tap' : 'click'} to resume` : 'Paused';
 			pauseButton.textContent = paused ? 'Resume' : 'Pause';
 			graph.reset();
 		}
@@ -331,7 +333,13 @@
 				let hit = null;
 				if (state.mode === 'grid') {
 					const hits = grid.queryIntersecting(bullet.x - 2, bullet.y - 2, bullet.x + 2, bullet.y + 2);
-					if (hits.length > 0) hit = hits[0];
+					for (const enemy of hits) {
+						if (bullet.x >= enemy.x && bullet.x <= enemy.x + enemy.width &&
+							bullet.y >= enemy.y && bullet.y <= enemy.y + enemy.height) {
+							hit = enemy;
+							break;
+						}
+					}
 				} else {
 					checks += enemies.length;
 					for (let j = 0; j < enemies.length; j++) {
@@ -380,10 +388,12 @@
 		function render() {
 			ctx.fillStyle = '#0b100d';
 			ctx.fillRect(0, 0, W, H);
+			const stageWidth = stage.getBoundingClientRect().width || W;
+			const pixelScale = Math.max(1, Math.min(3.2, W / Math.max(stageWidth, 240)));
 
 			if (state.mode === 'grid') {
 				ctx.strokeStyle = 'rgba(243, 241, 234, 0.07)';
-				ctx.lineWidth = 1;
+				ctx.lineWidth = Math.max(1, pixelScale);
 				ctx.beginPath();
 				for (let x = 0; x <= W; x += state.cellSize) {
 					ctx.moveTo(x + 0.5, 0);
@@ -400,25 +410,30 @@
 			for (const enemy of state.enemies) {
 				ctx.fillRect(enemy.x, enemy.y, enemy.width, enemy.height);
 			}
+			const coreSize = Math.max(3, 1.5 * pixelScale);
 			ctx.fillStyle = '#ffe9df';
 			for (const enemy of state.enemies) {
-				ctx.fillRect(enemy.x + enemy.width / 2 - 1.5, enemy.y + enemy.height / 2 - 1.5, 3, 3);
+				ctx.fillRect(enemy.x + enemy.width / 2 - coreSize / 2, enemy.y + enemy.height / 2 - coreSize / 2, coreSize, coreSize);
 			}
 
+			const bulletSize = Math.max(2.2, 1.35 * pixelScale);
 			ctx.fillStyle = '#d8ff3e';
 			for (const bullet of state.bullets) {
-				ctx.fillRect(bullet.x - 1.1, bullet.y - 1.1, 2.2, 2.2);
+				ctx.fillRect(bullet.x - bulletSize / 2, bullet.y - bulletSize / 2, bulletSize, bulletSize);
 			}
 
+			const particleScale = Math.min(pixelScale, 2);
 			ctx.fillStyle = '#ffb3a6';
 			for (const particle of state.particles) {
-				const size = 1 + 2 * (particle.life / particle.maxLife);
+				const size = (1 + 2 * (particle.life / particle.maxLife)) * particleScale;
 				ctx.fillRect(particle.x - size / 2, particle.y - size / 2, size, size);
 			}
 
+			const shipScale = Math.min(2.4, Math.max(1, pixelScale * 0.85));
 			ctx.save();
 			ctx.translate(state.ship.x, state.ship.y);
 			ctx.rotate(state.baseAngle * 0.6);
+			ctx.scale(shipScale, shipScale);
 			ctx.beginPath();
 			ctx.moveTo(0, -15);
 			ctx.lineTo(11, 12);
@@ -478,18 +493,40 @@
 			resetSimulation();
 		});
 
-		stage.addEventListener('pointermove', event => {
+		const stageHint = document.querySelector('.stage-hint');
+		if (stageHint && coarsePointer) {
+			stageHint.textContent = 'Drag to move the ship';
+		}
+
+		function setShipTarget(event) {
+			if (state.paused) return;
 			const rect = stage.getBoundingClientRect();
 			const x = (event.clientX - rect.left) / rect.width * W;
 			const y = (event.clientY - rect.top) / rect.height * H;
 			state.ship.targetX = Demo.clamp(x, 24, W - 24);
 			state.ship.targetY = Demo.clamp(y, 24, H - 24);
+		}
+
+		stage.addEventListener('pointerdown', setShipTarget);
+		stage.addEventListener('pointermove', setShipTarget);
+
+		pausedOverlay.addEventListener('click', () => {
+			if (state.paused) setPaused(false);
+		});
+		pausedOverlay.addEventListener('keydown', event => {
+			if (event.key === 'Enter' || event.key === ' ') {
+				event.preventDefault();
+				event.stopPropagation();
+				if (state.paused) setPaused(false);
+			}
 		});
 
 		window.addEventListener('keydown', event => {
-			if (event.target instanceof HTMLInputElement || event.target instanceof HTMLButtonElement) return;
+			const target = event.target;
+			if (target instanceof Element && target.closest('a, button, input, [role="button"], [contenteditable]')) return;
 			const key = event.key.toLowerCase();
 			if (key === ' ') {
+				if (event.repeat) return;
 				event.preventDefault();
 				setPaused(!state.paused);
 				return;
@@ -502,6 +539,10 @@
 
 		window.addEventListener('keyup', event => {
 			state.keys.delete(event.key.toLowerCase());
+		});
+
+		window.addEventListener('blur', () => {
+			state.keys.clear();
 		});
 
 		setMode('grid');

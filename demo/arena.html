@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<meta name="description" content="Live benchmark comparing spatial grid, quadtree, and brute-force indexes on identical objects and queries.">
 	<meta name="theme-color" content="#e4ede7">
 	<title>Spatial index arena — Spatial Partitioning</title>
@@ -10,7 +10,7 @@
 	<link rel="stylesheet" href="./style.css">
 </head>
 <body>
-	<div class="arena">
+	<main class="arena">
 		<div class="arena-top">
 			<a class="back-link" href="./index.html">All demos</a>
 		</div>
@@ -93,7 +93,7 @@
 				<div id="verify" class="verify-line" role="status">Results not verified yet.</div>
 			</section>
 		</div>
-	</div>
+	</main>
 
 	<script src="../src/geometry.js"></script>
 	<script src="../src/gameObject.js"></script>
@@ -112,6 +112,8 @@
 			circle: 'circle intersection',
 			nearest: 'nearest-neighbor'
 		};
+		const coarsePointer = window.matchMedia('(pointer: coarse), (any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+		const primaryCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
 
 		const defs = [
 			{
@@ -303,30 +305,57 @@
 			}
 		}
 
+		function prepareChartCanvas() {
+			const rect = chartCanvas.getBoundingClientRect();
+			const width = Math.max(200, Math.round(rect.width || chartCanvas.width));
+			const mobile = width < 520;
+			const height = mobile ? 360 : Math.round(width * 0.48);
+			const dpr = Math.min(window.devicePixelRatio || 1, 3);
+			const pixelWidth = Math.round(width * dpr);
+			const pixelHeight = Math.round(height * dpr);
+
+			if (chartCanvas.width !== pixelWidth || chartCanvas.height !== pixelHeight) {
+				chartCanvas.width = pixelWidth;
+				chartCanvas.height = pixelHeight;
+			}
+			chartCanvas.style.height = height + 'px';
+			chartCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			state.chartWidth = width;
+
+			return { width, height, mobile };
+		}
+
 		function drawChart(results, progress) {
 			const ctx = chartCtx;
-			const width = chartCanvas.width;
-			const height = chartCanvas.height;
+			const { width, height, mobile } = prepareChartCanvas();
 			ctx.clearRect(0, 0, width, height);
 			ctx.fillStyle = '#d3e0d6';
 			ctx.fillRect(0, 0, width, height);
 
 			if (!results || results.length === 0) {
 				ctx.fillStyle = '#4f6255';
-				ctx.font = '600 15px Karla, sans-serif';
-				ctx.fillText('Benchmark results will appear here.', 32, height / 2);
+				ctx.font = mobile ? '600 14px Karla, sans-serif' : '600 15px Karla, sans-serif';
+				ctx.textBaseline = 'middle';
+				ctx.fillText('Benchmark results will appear here.', mobile ? 18 : 32, height / 2);
 				return;
 			}
 
 			const values = results.map(result => Math.max(result.queryMs, 0.001));
 			const maxValue = Math.max(...values);
-			const logMin = -1;
+			const minValue = Math.min(...values);
+			const logMin = Math.min(-1, Math.floor(Math.log10(Math.max(minValue, 0.0001))));
 			const logMax = Math.max(2, Math.ceil(Math.log10(maxValue)));
-			const plotX = 190;
-			const plotWidth = width - plotX - 140;
-			const rowHeight = 112;
-			const top = 36;
-			const barHeight = 58;
+			const plotX = mobile ? 22 : Math.max(150, Math.round(width * 0.2));
+			const valueReserve = mobile ? 68 : 120;
+			const plotWidth = Math.max(120, width - plotX - valueReserve);
+			const top = mobile ? 18 : 34;
+			const rowHeight = mobile ? 96 : Math.max(82, Math.round((height - 78) / results.length));
+			const barHeight = mobile ? 34 : 56;
+			const tickY = height - (mobile ? 28 : 22);
+			const axisY = height - (mobile ? 8 : 4);
+			const tickFont = mobile ? '600 12px Karla, sans-serif' : '600 13px Karla, sans-serif';
+			const nameFont = mobile ? '700 15px "Bricolage Grotesque", sans-serif' : '700 17px "Bricolage Grotesque", sans-serif';
+			const valueFont = mobile ? '600 14px "Bricolage Grotesque", sans-serif' : '600 16px "Bricolage Grotesque", sans-serif';
 
 			const formatTick = exponent => {
 				const value = Math.pow(10, exponent);
@@ -335,15 +364,18 @@
 				return value.toFixed(1) + ' ms';
 			};
 
-			ctx.font = '600 13px Karla, sans-serif';
+			ctx.font = tickFont;
+			ctx.textAlign = 'center';
 			ctx.textBaseline = 'middle';
+			const lineTop = top - (mobile ? 10 : 14);
+			const lineBottom = height - (mobile ? 40 : 30);
 			for (let exponent = logMin; exponent <= logMax; exponent++) {
 				const ratio = (exponent - logMin) / (logMax - logMin);
 				const x = plotX + ratio * plotWidth;
 				ctx.fillStyle = 'rgba(16, 22, 15, 0.14)';
-				ctx.fillRect(x, top - 14, 1, rowHeight * results.length - 8);
+				ctx.fillRect(x, lineTop, 1, Math.max(10, lineBottom - lineTop));
 				ctx.fillStyle = '#4f6255';
-				ctx.fillText(formatTick(exponent), x - 16, height - 22);
+				ctx.fillText(formatTick(exponent), x, tickY);
 			}
 
 			results.forEach((result, index) => {
@@ -353,28 +385,48 @@
 				const barWidth = Math.max(4, Math.min(plotWidth, plotWidth * ratio * progress));
 
 				ctx.fillStyle = '#10160f';
-				ctx.font = '700 17px "Bricolage Grotesque", sans-serif';
-				ctx.textBaseline = 'middle';
-				ctx.fillText(result.def.name, 24, y + barHeight / 2);
+				ctx.font = nameFont;
+				ctx.textAlign = 'left';
 
-				ctx.fillStyle = result.def.color;
-				ctx.fillRect(plotX, y, barWidth, barHeight);
+				if (mobile) {
+					ctx.textBaseline = 'top';
+					ctx.fillText(result.def.name, plotX, y);
 
-				ctx.fillStyle = '#10160f';
-				ctx.font = '600 16px "Bricolage Grotesque", sans-serif';
-				ctx.textBaseline = 'middle';
-				const label = Demo.formatMs(result.queryMs);
-				ctx.fillText(label, plotX + barWidth + 12, y + barHeight / 2);
+					const barY = y + 24;
+					ctx.fillStyle = result.def.color;
+					ctx.fillRect(plotX, barY, barWidth, barHeight);
+
+					ctx.fillStyle = '#10160f';
+					ctx.font = valueFont;
+					ctx.textBaseline = 'middle';
+					ctx.fillText(Demo.formatMs(result.queryMs), plotX + barWidth + 8, barY + barHeight / 2);
+				} else {
+					ctx.textBaseline = 'middle';
+					ctx.fillText(result.def.name, 24, y + barHeight / 2);
+
+					ctx.fillStyle = result.def.color;
+					ctx.fillRect(plotX, y, barWidth, barHeight);
+
+					ctx.fillStyle = '#10160f';
+					ctx.font = valueFont;
+					ctx.fillText(Demo.formatMs(result.queryMs), plotX + barWidth + 12, y + barHeight / 2);
+				}
 			});
 
 			ctx.fillStyle = '#4f6255';
-			ctx.font = '600 13px Karla, sans-serif';
+			ctx.font = tickFont;
+			ctx.textAlign = 'left';
 			ctx.textBaseline = 'alphabetic';
-			ctx.fillText('Query time (log scale)', plotX, height - 4);
+			ctx.fillText('Query time (log scale)', plotX, axisY);
 		}
 
 		function animateChart(results) {
 			if (state.chartAnimation) cancelAnimationFrame(state.chartAnimation);
+			if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+				state.chartProgress = 1;
+				drawChart(results, 1);
+				return;
+			}
 			const start = performance.now();
 			const duration = 520;
 			const step = now => {
@@ -420,7 +472,7 @@
 			summary.textContent = sentence;
 
 			verifyLine.textContent = verified
-				? 'Results verified: all indexes returned identical answers on sampled queries and matching totals.'
+				? 'Results verified: sampled results, nearest distances, and totals match across indexes.'
 				: 'Result mismatch detected between indexes.';
 			verifyLine.classList.toggle('is-ok', verified);
 			verifyLine.classList.toggle('is-bad', !verified);
@@ -432,41 +484,53 @@
 		async function runBenchmark() {
 			if (state.running) return;
 			state.running = true;
+			const previousFocus = document.activeElement;
 			setControlsDisabled(true);
 			runButton.textContent = 'Running…';
+			runButton.setAttribute('aria-busy', 'true');
 			verifyLine.textContent = 'Running benchmark…';
 			verifyLine.classList.remove('is-ok', 'is-bad');
 
-			const objects = createObjects(state.objectCount);
-			const queries = createQueries(state.queryCount, state.queryType);
-			const results = [];
+			try {
+				const objects = createObjects(state.objectCount);
+				const queries = createQueries(state.queryCount, state.queryType);
+				const results = [];
 
-			for (const def of defs) {
-				summary.textContent = 'Running ' + def.name + ' on ' +
-					Demo.formatNumber(state.queryCount) + ' queries…';
-				const result = await benchmarkIndex(def, objects, queries, state.queryType);
-				results.push(result);
+				for (const def of defs) {
+					summary.textContent = 'Running ' + def.name + ' on ' +
+						Demo.formatNumber(state.queryCount) + ' queries…';
+					const result = await benchmarkIndex(def, objects, queries, state.queryType);
+					results.push(result);
+				}
+
+				const verified = verifyResults(results, state.queryType);
+				renderResults(results, verified);
+			} finally {
+				runButton.textContent = 'Run benchmark';
+				runButton.removeAttribute('aria-busy');
+				setControlsDisabled(false);
+				state.running = false;
+				if (previousFocus instanceof HTMLElement && document.contains(previousFocus)) {
+					previousFocus.focus({ preventScroll: true });
+				}
 			}
-
-			const verified = verifyResults(results, state.queryType);
-			renderResults(results, verified);
-
-			runButton.textContent = 'Run benchmark';
-			setControlsDisabled(false);
-			state.running = false;
 		}
 
 		objectCountInput.addEventListener('input', () => {
 			state.objectCount = Number(objectCountInput.value);
 			objectCountValue.textContent = Demo.formatNumber(state.objectCount);
 		});
-		objectCountInput.addEventListener('change', runBenchmark);
+		objectCountInput.addEventListener('change', () => {
+			if (!primaryCoarsePointer) runBenchmark();
+		});
 
 		queryCountInput.addEventListener('input', () => {
 			state.queryCount = Number(queryCountInput.value);
 			queryCountValue.textContent = Demo.formatNumber(state.queryCount);
 		});
-		queryCountInput.addEventListener('change', runBenchmark);
+		queryCountInput.addEventListener('change', () => {
+			if (!primaryCoarsePointer) runBenchmark();
+		});
 
 		for (const key of Object.keys(typeButtons)) {
 			typeButtons[key].addEventListener('click', () => {
@@ -476,6 +540,27 @@
 		}
 
 		runButton.addEventListener('click', runBenchmark);
+
+		let chartResizeFrame = null;
+		function scheduleChartRedraw() {
+			if (chartResizeFrame !== null) cancelAnimationFrame(chartResizeFrame);
+			chartResizeFrame = requestAnimationFrame(() => {
+				chartResizeFrame = null;
+				const rect = chartCanvas.getBoundingClientRect();
+				const width = Math.max(200, Math.round(rect.width || 0));
+				if (width === state.chartWidth) return;
+				drawChart(state.chartResults, state.chartProgress || 1);
+			});
+		}
+
+		window.addEventListener('resize', scheduleChartRedraw);
+		if (typeof ResizeObserver === 'function') {
+			new ResizeObserver(scheduleChartRedraw).observe(chartCanvas);
+		}
+
+		if (document.fonts && document.fonts.ready) {
+			document.fonts.ready.then(() => drawChart(state.chartResults, state.chartProgress || 1));
+		}
 
 		drawChart(null, 0);
 		runBenchmark();

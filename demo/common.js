@@ -19,8 +19,8 @@
 		constructor(canvas, color) {
 			this.canvas = canvas;
 			this.ctx = canvas.getContext('2d');
-			this.width = canvas.width;
-			this.height = canvas.height;
+			this.width = 292;
+			this.height = 52;
 			this.samples = new Array(160).fill(0);
 			this.index = 0;
 			this.last = performance.now();
@@ -28,6 +28,29 @@
 			this.acc = 0;
 			this.fps = 60;
 			this.color = color || '#096f4c';
+			this.resize();
+			if (typeof ResizeObserver === 'function') {
+				this.observer = new ResizeObserver(() => this.resize());
+				this.observer.observe(canvas);
+			}
+			window.addEventListener('resize', () => this.resize());
+		}
+
+		resize() {
+			const rect = this.canvas.getBoundingClientRect();
+			const width = Math.max(120, Math.round(rect.width || 292));
+			const height = Math.max(32, Math.round(rect.height || 52));
+			const dpr = Math.min(window.devicePixelRatio || 1, 3);
+			const pixelWidth = Math.round(width * dpr);
+			const pixelHeight = Math.round(height * dpr);
+
+			if (this.canvas.width !== pixelWidth || this.canvas.height !== pixelHeight) {
+				this.canvas.width = pixelWidth;
+				this.canvas.height = pixelHeight;
+			}
+			this.width = width;
+			this.height = height;
+			this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 			this.draw();
 		}
 
@@ -95,8 +118,8 @@
 			ctx.fillStyle = this.color + '26';
 			ctx.fill();
 			ctx.fillStyle = 'rgba(17, 22, 16, 0.65)';
-			ctx.font = '600 11px Karla, sans-serif';
-			ctx.fillText('120', 5, 14);
+			ctx.font = `600 ${h < 46 ? 10 : 11}px Karla, sans-serif`;
+			if (h >= 46) ctx.fillText('120', 5, 14);
 			ctx.fillText('60', 5, mid + 4);
 		}
 	}
