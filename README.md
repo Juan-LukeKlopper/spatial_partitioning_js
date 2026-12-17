@@ -17,7 +17,7 @@ Open [`demo/index.html`](demo/index.html) directly in your browser — double-cl
 
 The GitHub Pages workflow publishes the same demos to **https://Juan-LukeKlopper.github.io/spatial_partitioning_js/demo/** when Pages is set to deploy from GitHub Actions.
 
-- **[Bullet-hell sandbox](demo/bullet-hell.html)** — thousands of live projectiles colliding with moving targets. Toggle between spatial grid queries and a naive full scan and watch the frame rate answer: 60 fps on the grid versus ~28 fps with a full scan at the default load.
+- **[Bullet-hell sandbox](demo/bullet-hell.html)** — thousands of live projectiles colliding with moving targets. Toggle between spatial grid queries and a naive full scan and watch the frame rate answer: the grid holds 60 fps while the full scan drops to roughly 25–30 fps in our test browser at the default load.
 - **[2D light and shadow](demo/lighting.html)** — hundreds of rays cast against dozens of walls, accelerated by DDA grid traversal versus testing every wall.
 - **[Spatial index arena](demo/arena.html)** — grid, quadtree and brute force benchmarked live on the same objects and verified queries. Try intersection, circle and nearest-neighbor workloads.
 
@@ -29,7 +29,7 @@ The GitHub Pages workflow publishes the same demos to **https://Juan-LukeKlopper
 - Nearest-neighbor queries with count and maximum distance limits.
 - Raycasting against axis-aligned objects.
 - Dynamic updates: insert, remove, update and move objects between cells.
-- Coverage detection between objects.
+- Coverage detection between objects (`SpatialGrid`).
 - Quadtree implementation sharing the same query API.
 - Brute-force baseline index for comparison and tests.
 - Interactive browser demos and Jest tests, including large-scale performance tests.
@@ -62,6 +62,7 @@ The GitHub Pages workflow publishes the same demos to **https://Juan-LukeKlopper
 │   └── spatialGrid.performance.test.js  # Large-scale performance tests
 ├── .github/workflows                 # CI matrix and GitHub Pages deployment
 ├── .editorconfig
+├── .nvmrc
 ├── LICENSE
 ├── PRODUCT.md                        # Product truth
 ├── DESIGN.md                         # Demo design system and tokens
@@ -105,7 +106,10 @@ grid.nearest(12, 22, 3, 100);           // up to 3 nearest objects within 100 un
 grid.raycast(0, 22, 1, 0, 200);         // { object, distance, x, y } or null
 
 grid.move(obj, 80, 90);                 // update position in the grid
-grid.update(obj, previousBounds);       // re-index after changing position or size
+const previousBounds = obj.getBounds();
+obj.x = 120;
+obj.y = 130;
+grid.update(obj, previousBounds);       // re-index after manual mutation
 grid.remove(obj);
 ```
 
@@ -178,7 +182,7 @@ npx jest tests/spatialGrid.test.js
 - `.github/workflows/ci.yml` runs `npm ci` and `npm test` on Node 18, 20 and 22 for pushes and pull requests.
 - `.github/workflows/deploy-demos.yml` deploys the static demo pages to GitHub Pages from `main`. In repository settings, set Pages Source to GitHub Actions.
 - The demo UI passes `impeccable detect` with no anti-patterns. Product truth lives in `PRODUCT.md`, and the visual system and tokens live in `DESIGN.md`.
-- JSDoc HTML can be generated into `docs/` with `npx jsdoc src/*.js`; the generated folder is git-ignored.
+- The generated JSDoc folder `docs/` is git-ignored.
 
 ## License
 
