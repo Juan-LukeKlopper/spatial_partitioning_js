@@ -4,7 +4,7 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="description" content="Live benchmark comparing spatial grid, quadtree, and brute-force indexes on identical objects and queries.">
-	<meta name="theme-color" content="#090c11">
+	<meta name="theme-color" content="#e4ede7">
 	<title>Spatial index arena — Spatial Partitioning</title>
 	<link rel="icon" href="./favicon.svg" type="image/svg+xml">
 	<link rel="stylesheet" href="./style.css">
@@ -12,7 +12,7 @@
 <body>
 	<div class="arena">
 		<div class="arena-top">
-			<a class="back-link" href="./index.html">← All demos</a>
+			<a class="back-link" href="./index.html">All demos</a>
 		</div>
 
 		<header class="arena-heading">
@@ -117,19 +117,19 @@
 			{
 				id: 'grid',
 				name: 'Spatial grid',
-				color: '#3ddc97',
+				color: '#096f4c',
 				create: () => new SpatialGrid(CELL_SIZE)
 			},
 			{
 				id: 'quad',
 				name: 'Quadtree',
-				color: '#f2b84b',
+				color: '#8f5b00',
 				create: () => new Quadtree({ x: 0, y: 0, width: WORLD_SIZE, height: WORLD_SIZE, capacity: 8, maxDepth: 8 })
 			},
 			{
 				id: 'brute',
 				name: 'Brute force',
-				color: '#ff5c7a',
+				color: '#b83429',
 				create: () => new BruteForceIndex()
 			}
 		];
@@ -308,12 +308,12 @@
 			const width = chartCanvas.width;
 			const height = chartCanvas.height;
 			ctx.clearRect(0, 0, width, height);
-			ctx.fillStyle = '#11161f';
+			ctx.fillStyle = '#d3e0d6';
 			ctx.fillRect(0, 0, width, height);
 
 			if (!results || results.length === 0) {
-				ctx.fillStyle = '#8b97a8';
-				ctx.font = '15px system-ui, sans-serif';
+				ctx.fillStyle = '#4f6255';
+				ctx.font = '600 15px Karla, sans-serif';
 				ctx.fillText('Benchmark results will appear here.', 32, height / 2);
 				return;
 			}
@@ -335,14 +335,14 @@
 				return value.toFixed(1) + ' ms';
 			};
 
-			ctx.font = '13px system-ui, sans-serif';
+			ctx.font = '600 13px Karla, sans-serif';
 			ctx.textBaseline = 'middle';
 			for (let exponent = logMin; exponent <= logMax; exponent++) {
 				const ratio = (exponent - logMin) / (logMax - logMin);
 				const x = plotX + ratio * plotWidth;
-				ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+				ctx.fillStyle = 'rgba(16, 22, 15, 0.14)';
 				ctx.fillRect(x, top - 14, 1, rowHeight * results.length - 8);
-				ctx.fillStyle = '#8b97a8';
+				ctx.fillStyle = '#4f6255';
 				ctx.fillText(formatTick(exponent), x - 16, height - 22);
 			}
 
@@ -352,23 +352,23 @@
 				const ratio = (Math.log10(value) - logMin) / (logMax - logMin);
 				const barWidth = Math.max(4, Math.min(plotWidth, plotWidth * ratio * progress));
 
-				ctx.fillStyle = '#e9eef5';
-				ctx.font = '600 17px system-ui, sans-serif';
+				ctx.fillStyle = '#10160f';
+				ctx.font = '700 17px "Bricolage Grotesque", sans-serif';
 				ctx.textBaseline = 'middle';
 				ctx.fillText(result.def.name, 24, y + barHeight / 2);
 
 				ctx.fillStyle = result.def.color;
 				ctx.fillRect(plotX, y, barWidth, barHeight);
 
-				ctx.fillStyle = '#e9eef5';
-				ctx.font = '600 16px system-ui, sans-serif';
+				ctx.fillStyle = '#10160f';
+				ctx.font = '600 16px "Bricolage Grotesque", sans-serif';
 				ctx.textBaseline = 'middle';
 				const label = Demo.formatMs(result.queryMs);
 				ctx.fillText(label, plotX + barWidth + 12, y + barHeight / 2);
 			});
 
-			ctx.fillStyle = '#8b97a8';
-			ctx.font = '13px system-ui, sans-serif';
+			ctx.fillStyle = '#4f6255';
+			ctx.font = '600 13px Karla, sans-serif';
 			ctx.textBaseline = 'alphabetic';
 			ctx.fillText('Query time (log scale)', plotX, height - 4);
 		}

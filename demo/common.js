@@ -27,7 +27,7 @@
 			this.frames = 0;
 			this.acc = 0;
 			this.fps = 60;
-			this.color = color || '#3ddc97';
+			this.color = color || '#096f4c';
 			this.draw();
 		}
 
@@ -63,12 +63,21 @@
 			const w = this.width;
 			const h = this.height;
 			ctx.clearRect(0, 0, w, h);
-			ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
-			ctx.fillRect(0, 0, w, h);
 
 			const maxFps = 120;
 			const top = 6;
 			const bottom = h - 6;
+			const mid = (top + bottom) / 2;
+
+			ctx.strokeStyle = 'rgba(17, 22, 16, 0.16)';
+			ctx.lineWidth = 1;
+			ctx.beginPath();
+			ctx.moveTo(0, bottom);
+			ctx.lineTo(w, bottom);
+			ctx.moveTo(0, mid);
+			ctx.lineTo(w, mid);
+			ctx.stroke();
+
 			ctx.beginPath();
 			for (let i = 0; i < this.samples.length; i++) {
 				const value = this.samples[(this.index + i) % this.samples.length];
@@ -78,17 +87,17 @@
 				else ctx.lineTo(x, y);
 			}
 			ctx.strokeStyle = this.color;
-			ctx.lineWidth = 2;
+			ctx.lineWidth = 2.5;
 			ctx.stroke();
 			ctx.lineTo(w, bottom);
 			ctx.lineTo(0, bottom);
 			ctx.closePath();
 			ctx.fillStyle = this.color + '26';
 			ctx.fill();
-			ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
-			ctx.font = '11px system-ui, sans-serif';
+			ctx.fillStyle = 'rgba(17, 22, 16, 0.65)';
+			ctx.font = '600 11px Karla, sans-serif';
 			ctx.fillText('120', 5, 14);
-			ctx.fillText('60', 5, (top + bottom) / 2 + 4);
+			ctx.fillText('60', 5, mid + 4);
 		}
 	}
 

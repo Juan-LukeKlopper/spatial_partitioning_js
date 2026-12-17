@@ -4,14 +4,14 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="description" content="2D raycast lighting demo comparing DDA grid traversal with a naive wall scan in JavaScript.">
-	<meta name="theme-color" content="#090c11">
+	<meta name="theme-color" content="#e4ede7">
 	<title>2D light and shadow — Spatial Partitioning</title>
 	<link rel="icon" href="./favicon.svg" type="image/svg+xml">
 	<link rel="stylesheet" href="./style.css">
 </head>
 <body data-mode="grid">
 	<header class="topbar">
-		<a class="back-link" href="./index.html">← All demos</a>
+		<a class="back-link" href="./index.html">All demos</a>
 		<div class="topbar-title">
 			<h1>2D light and shadow</h1>
 			<p>Each ray walks grid cells instead of testing every wall.</p>
@@ -114,7 +114,7 @@
 
 		const stage = document.getElementById('stage');
 		const ctx = stage.getContext('2d');
-		const graph = new Demo.FpsGraph(document.getElementById('fps-graph'), '#3ddc97');
+		const graph = new Demo.FpsGraph(document.getElementById('fps-graph'), '#096f4c');
 
 		const modeGrid = document.getElementById('mode-grid');
 		const modeNaive = document.getElementById('mode-naive');
@@ -196,7 +196,7 @@
 			modeGrid.setAttribute('aria-pressed', String(mode === 'grid'));
 			modeNaive.setAttribute('aria-pressed', String(mode === 'naive'));
 			cellSizeInput.disabled = mode !== 'grid';
-			graph.color = mode === 'grid' ? '#3ddc97' : '#ff5c7a';
+			graph.color = mode === 'grid' ? '#096f4c' : '#b83429';
 			graph.draw();
 			metricCheckLabel.textContent = mode === 'grid' ? 'Queries / frame' : 'Wall tests / frame';
 			modeNote.textContent = mode === 'grid'
@@ -283,10 +283,10 @@
 		}
 
 		function render(points) {
-			ctx.fillStyle = '#05080d';
+			ctx.fillStyle = '#0b100d';
 			ctx.fillRect(0, 0, W, H);
 
-			const shades = ['#22303f', '#293a4d', '#1b2634'];
+			const shades = ['#243029', '#2e3d33', '#1b251f'];
 			for (const wall of state.walls) {
 				ctx.fillStyle = shades[wall.shade];
 				ctx.fillRect(wall.x, wall.y, wall.width, wall.height);

@@ -4,47 +4,70 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="description" content="Interactive demos for a grid-based spatial partitioning library in JavaScript: bullet-hell collision, 2D raycast lighting, and spatial index benchmarks.">
-	<meta name="theme-color" content="#090c11">
+	<meta name="theme-color" content="#e4ede7">
 	<title>Spatial Partitioning — Live demos</title>
 	<link rel="icon" href="./favicon.svg" type="image/svg+xml">
 	<link rel="stylesheet" href="./style.css">
 </head>
 <body>
-	<div class="hub">
-		<nav class="hub-nav">
-			<a class="wordmark" href="./index.html">spatial-partitioning</a>
+	<nav class="hub-nav page-width">
+		<a class="wordmark" href="./index.html">spatial-partitioning</a>
+		<div class="nav-links">
 			<a class="nav-link" href="../README.md">README</a>
-		</nav>
+			<a class="nav-link" href="https://github.com/Juan-LukeKlopper/spatial_partitioning_js">GitHub</a>
+		</div>
+	</nav>
 
-		<header class="hub-hero">
-			<h1>Spatial partitioning, made visible.</h1>
-			<p>A tiny JavaScript spatial index — watching queries run is how you see the difference between scanning everything and asking the right cells.</p>
-		</header>
+	<main class="hub">
+		<section class="hub-hero">
+			<div class="page-width hero-grid">
+				<h1>Spatial partitioning,<br>made visible.</h1>
+				<div class="hero-copy">
+					<p>A tiny JavaScript spatial index — watching queries run is how you see the difference between scanning everything and asking the right cells.</p>
+				</div>
+			</div>
+		</section>
 
-		<div class="demo-index">
+		<section class="demo-index page-width">
 			<a class="demo-row demo-row--grid" href="./bullet-hell.html">
-				<h2>Bullet-hell sandbox</h2>
-				<p>Thousands of live projectiles, hundreds of moving targets. Toggle between grid queries and a full scan and watch the frame rate answer.</p>
-				<span class="demo-meta">Open demo</span>
+				<div class="demo-copy">
+					<h2>Bullet-hell sandbox</h2>
+					<p>Thousands of live projectiles, hundreds of moving targets. Toggle between grid queries and a full scan and watch the frame rate answer.</p>
+					<span class="demo-open">Open the live demo</span>
+				</div>
+				<div class="demo-shot">
+					<img src="../assets/bullet-hell.png" width="1440" height="900" loading="lazy" alt="Bullet-hell sandbox showing spiral streams of projectiles colliding with scattered targets">
+				</div>
 			</a>
 			<a class="demo-row demo-row--naive" href="./lighting.html">
-				<h2>2D light and shadow</h2>
-				<p>Hundreds of rays against dozens of walls. The grid accelerates each raycast; the naive path tests every wall on every ray.</p>
-				<span class="demo-meta">Open demo</span>
+				<div class="demo-copy">
+					<h2>2D light and shadow</h2>
+					<p>Hundreds of rays against dozens of walls. The grid accelerates each raycast; the naive path tests every wall on every ray.</p>
+					<span class="demo-open">Open the live demo</span>
+				</div>
+				<div class="demo-shot">
+					<img src="../assets/lighting.png" width="1440" height="900" loading="lazy" alt="2D lighting demo showing a lit region and hard cast shadows behind walls">
+				</div>
 			</a>
 			<a class="demo-row demo-row--quad" href="./arena.html">
-				<h2>Spatial index arena</h2>
-				<p>Grid, quadtree and brute force behind one interface, benchmarked live on the same objects and queries with verified results.</p>
-				<span class="demo-meta">Open demo</span>
+				<div class="demo-copy">
+					<h2>Spatial index arena</h2>
+					<p>Grid, quadtree and brute force behind one interface, benchmarked live on the same objects and verified queries.</p>
+					<span class="demo-open">Open the live demo</span>
+				</div>
+				<div class="demo-shot">
+					<img src="../assets/arena.png" width="1440" height="1000" loading="lazy" alt="Spatial index arena benchmark page comparing grid, quadtree and brute force query times">
+				</div>
 			</a>
-		</div>
+		</section>
 
 		<section class="hub-usage">
-			<div>
-				<h2>Use it from Node or the browser.</h2>
-				<p>Insert an object, query it back. The library ships as CommonJS with browser globals for the demos, and no build step.</p>
-			</div>
-			<pre><code>const { GameObject, SpatialGrid, Quadtree } = require('./index');
+			<div class="page-width usage-grid">
+				<div>
+					<h2>Use it from Node or the browser.</h2>
+					<p>Insert an object, query it back. The library ships as CommonJS with browser globals for the demos, and no build step.</p>
+				</div>
+				<pre><code>const { GameObject, SpatialGrid, Quadtree } = require('./index');
 
 const grid = new SpatialGrid(64);
 const ship = new GameObject(100, 100, 12, 12);
@@ -55,7 +78,13 @@ grid.queryCircle(110, 110, 40);
 grid.nearest(120, 120, 3);
 grid.raycast(0, 100, 1, 0, 500);
 grid.move(ship, 140, 100);</code></pre>
+			</div>
 		</section>
-	</div>
+
+		<footer class="hub-footer page-width">
+			<span>spatial-partitioning · JavaScript</span>
+			<a href="../LICENSE">ISC License</a>
+		</footer>
+	</main>
 </body>
 </html>

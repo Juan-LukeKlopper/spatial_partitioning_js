@@ -4,14 +4,14 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="description" content="Bullet-hell sandbox comparing spatial grid collision queries with a naive full scan in JavaScript.">
-	<meta name="theme-color" content="#090c11">
+	<meta name="theme-color" content="#e4ede7">
 	<title>Bullet-hell sandbox — Spatial Partitioning</title>
 	<link rel="icon" href="./favicon.svg" type="image/svg+xml">
 	<link rel="stylesheet" href="./style.css">
 </head>
 <body data-mode="grid">
 	<header class="topbar">
-		<a class="back-link" href="./index.html">← All demos</a>
+		<a class="back-link" href="./index.html">All demos</a>
 		<div class="topbar-title">
 			<h1>Bullet-hell sandbox</h1>
 			<p>Live projectiles collide with moving targets using grid cells or a full scan.</p>
@@ -113,7 +113,7 @@
 
 		const stage = document.getElementById('stage');
 		const ctx = stage.getContext('2d');
-		const graph = new Demo.FpsGraph(document.getElementById('fps-graph'), '#3ddc97');
+		const graph = new Demo.FpsGraph(document.getElementById('fps-graph'), '#096f4c');
 
 		const modeGrid = document.getElementById('mode-grid');
 		const modeNaive = document.getElementById('mode-naive');
@@ -244,7 +244,7 @@
 			modeGrid.setAttribute('aria-pressed', String(mode === 'grid'));
 			modeNaive.setAttribute('aria-pressed', String(mode === 'naive'));
 			cellSizeInput.disabled = mode !== 'grid';
-			graph.color = mode === 'grid' ? '#3ddc97' : '#ff5c7a';
+			graph.color = mode === 'grid' ? '#096f4c' : '#b83429';
 			graph.draw();
 			metricCheckLabel.textContent = mode === 'grid' ? 'Queries / frame' : 'Pair tests / frame';
 			modeNote.textContent = mode === 'grid'
@@ -378,11 +378,11 @@
 		}
 
 		function render() {
-			ctx.fillStyle = '#06090e';
+			ctx.fillStyle = '#0b100d';
 			ctx.fillRect(0, 0, W, H);
 
 			if (state.mode === 'grid') {
-				ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+				ctx.strokeStyle = 'rgba(243, 241, 234, 0.07)';
 				ctx.lineWidth = 1;
 				ctx.beginPath();
 				for (let x = 0; x <= W; x += state.cellSize) {
@@ -396,21 +396,21 @@
 				ctx.stroke();
 			}
 
-			ctx.fillStyle = 'rgba(255, 92, 122, 0.82)';
+			ctx.fillStyle = 'rgba(255, 103, 90, 0.86)';
 			for (const enemy of state.enemies) {
 				ctx.fillRect(enemy.x, enemy.y, enemy.width, enemy.height);
 			}
-			ctx.fillStyle = '#ffd6df';
+			ctx.fillStyle = '#ffe9df';
 			for (const enemy of state.enemies) {
 				ctx.fillRect(enemy.x + enemy.width / 2 - 1.5, enemy.y + enemy.height / 2 - 1.5, 3, 3);
 			}
 
-			ctx.fillStyle = '#7ef6d4';
+			ctx.fillStyle = '#d8ff3e';
 			for (const bullet of state.bullets) {
 				ctx.fillRect(bullet.x - 1.1, bullet.y - 1.1, 2.2, 2.2);
 			}
 
-			ctx.fillStyle = '#ffb3c0';
+			ctx.fillStyle = '#ffb3a6';
 			for (const particle of state.particles) {
 				const size = 1 + 2 * (particle.life / particle.maxLife);
 				ctx.fillRect(particle.x - size / 2, particle.y - size / 2, size, size);
@@ -425,9 +425,9 @@
 			ctx.lineTo(0, 6);
 			ctx.lineTo(-11, 12);
 			ctx.closePath();
-			ctx.fillStyle = '#e9eef5';
+			ctx.fillStyle = '#f3f1ea';
 			ctx.fill();
-			ctx.fillStyle = '#3ddc97';
+			ctx.fillStyle = '#2646d8';
 			ctx.fillRect(-2.5, -2.5, 5, 5);
 			ctx.restore();
 		}
