@@ -1,7 +1,7 @@
 # Spatial Partitioning Project
 
 [![CI](https://github.com/Juan-LukeKlopper/spatial_partitioning_js/actions/workflows/ci.yml/badge.svg)](https://github.com/Juan-LukeKlopper/spatial_partitioning_js/actions/workflows/ci.yml)
-[![License: ISC](https://img.shields.io/badge/license-ISC-3ddc97.svg)](LICENSE)
+[![License: ISC](https://img.shields.io/badge/license-ISC-096f4c.svg)](LICENSE)
 
 Grid-based spatial partitioning for 2D axis-aligned objects, plus a quadtree and a brute-force baseline with the same query interface. The library has no runtime dependencies and works from Node (CommonJS) and directly in the browser (UMD-style globals), so the demos run without a build step.
 
@@ -13,12 +13,7 @@ Grid-based spatial partitioning for 2D axis-aligned objects, plus a quadtree and
 
 ## Live demos
 
-Open [`demo/index.html`](demo/index.html) directly, or serve the repository locally:
-
-```bash
-python3 -m http.server 8080
-# then open http://localhost:8080/demo/
-```
+Open [`demo/index.html`](demo/index.html) directly in your browser — double-click the file. No server or build step is required; all scripts, fonts and images ship with the repository.
 
 The GitHub Pages workflow publishes the same demos to **https://Juan-LukeKlopper.github.io/spatial_partitioning_js/demo/** when Pages is set to deploy from GitHub Actions.
 
@@ -57,7 +52,8 @@ The GitHub Pages workflow publishes the same demos to **https://Juan-LukeKlopper
 │   ├── arena.html                    # Live benchmark comparison
 │   ├── common.js                     # FPS graph and formatting helpers
 │   ├── favicon.svg                   # Demo favicon
-│   └── style.css                     # Shared demo styling
+│   ├── style.css                     # Shared demo styling
+│   └── fonts                         # Self-hosted Bricolage Grotesque + Karla
 ├── assets                            # README screenshots
 ├── tests
 │   ├── spatialGrid.test.js           # Core unit tests
@@ -67,6 +63,8 @@ The GitHub Pages workflow publishes the same demos to **https://Juan-LukeKlopper
 ├── .github/workflows                 # CI matrix and GitHub Pages deployment
 ├── .editorconfig
 ├── LICENSE
+├── PRODUCT.md                        # Product truth
+├── DESIGN.md                         # Demo design system and tokens
 ├── package.json
 ├── package-lock.json
 └── README.md
@@ -179,7 +177,7 @@ npx jest tests/spatialGrid.test.js
 
 - `.github/workflows/ci.yml` runs `npm ci` and `npm test` on Node 18, 20 and 22 for pushes and pull requests.
 - `.github/workflows/deploy-demos.yml` deploys the static demo pages to GitHub Pages from `main`. In repository settings, set Pages Source to GitHub Actions.
-- The demo UI passes `impeccable detect` with no anti-patterns.
+- The demo UI passes `impeccable detect` with no anti-patterns. Product truth lives in `PRODUCT.md`, and the visual system and tokens live in `DESIGN.md`.
 - JSDoc HTML can be generated into `docs/` with `npx jsdoc src/*.js`; the generated folder is git-ignored.
 
 ## License
