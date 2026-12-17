@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<meta name="description" content="2D raycast lighting demo comparing DDA grid traversal with a naive wall scan in JavaScript.">
 	<meta name="theme-color" content="#e4ede7">
 	<title>2D light and shadow — Spatial Partitioning</title>
@@ -24,8 +24,8 @@
 
 	<main class="workspace">
 		<section class="stage-wrap">
-			<canvas id="stage" class="stage" width="1200" height="750" aria-label="Live lighting and shadow simulation"></canvas>
-			<div class="stage-hint">Move the pointer to move the light · orbits when idle</div>
+			<canvas id="stage" class="stage" width="1200" height="750" tabindex="0" aria-describedby="stage-hint" aria-label="Live lighting and shadow simulation"></canvas>
+			<div id="stage-hint" class="stage-hint">Drag or use arrow keys to move the light · orbits when idle</div>
 		</section>
 
 		<aside class="panel">
@@ -115,6 +115,8 @@
 		const stage = document.getElementById('stage');
 		const ctx = stage.getContext('2d');
 		const graph = new Demo.FpsGraph(document.getElementById('fps-graph'), '#096f4c');
+		const coarsePointer = window.matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+		const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 		const modeGrid = document.getElementById('mode-grid');
 		const modeNaive = document.getElementById('mode-naive');
@@ -209,6 +211,7 @@
 			const light = state.light;
 			const rayCount = state.rays;
 			const step = Math.PI * 2 / rayCount;
+			const distances = new Array(rayCount);
 			const points = new Array(rayCount);
 			let hitRays = 0;
 
@@ -218,13 +221,8 @@
 					const dx = Math.cos(angle);
 					const dy = Math.sin(angle);
 					const hit = state.grid.raycast(light.x, light.y, dx, dy, MAX_DISTANCE);
-					let distance = MAX_DISTANCE;
-					if (hit) {
-						distance = hit.distance;
-						hitRays++;
-					}
-					const pulled = Math.max(0, distance - 0.4);
-					points[i] = { x: light.x + dx * pulled, y: light.y + dy * pulled };
+					distances[i] = hit ? hit.distance : MAX_DISTANCE;
+					if (hit) hitRays++;
 				}
 				state.checks = rayCount;
 			} else {
@@ -238,11 +236,36 @@
 						const t = Geometry.rayRectIntersect(light.x, light.y, dx, dy, wallBounds[j]);
 						if (t !== null && t < distance) distance = t;
 					}
+					distances[i] = distance;
 					if (distance < MAX_DISTANCE) hitRays++;
-					const pulled = Math.max(0, distance - 0.4);
-					points[i] = { x: light.x + dx * pulled, y: light.y + dy * pulled };
 				}
 				state.checks = rayCount * wallBounds.length;
+			}
+
+			const rawDistances = distances.slice();
+			const maxRun = Math.max(1, Math.round(rayCount * 1.5 / 360));
+			for (let start = 0; start < rayCount; start++) {
+				const left = rawDistances[(start - 1 + rayCount) % rayCount];
+				let runMin = Infinity;
+				for (let length = 1; length <= maxRun; length++) {
+					runMin = Math.min(runMin, rawDistances[(start + length - 1) % rayCount]);
+					const right = rawDistances[(start + length) % rayCount];
+					if (runMin > Math.max(left, right) * 2 && runMin - Math.min(left, right) > 80) {
+						const replacement = Math.min(left, right);
+						for (let k = 0; k < length; k++) {
+							distances[(start + k) % rayCount] = replacement;
+						}
+					}
+				}
+			}
+
+			for (let i = 0; i < rayCount; i++) {
+				const angle = i * step;
+				const pulled = Math.max(0, distances[i] - 0.4);
+				points[i] = {
+					x: light.x + Math.cos(angle) * pulled,
+					y: light.y + Math.sin(angle) * pulled
+				};
 			}
 
 			state.hitRays = hitRays;
@@ -252,7 +275,7 @@
 		function update(dt) {
 			state.time += dt;
 			const light = state.light;
-			if (!state.pointerActive) {
+			if (!state.pointerActive && !reducedMotion) {
 				const t = state.time;
 				light.targetX = Demo.clamp(W / 2 + Math.cos(t * 0.53) * W * 0.30 + Math.cos(t * 0.27 + 1.2) * W * 0.10, 70, W - 70);
 				light.targetY = Demo.clamp(H / 2 + Math.sin(t * 0.41) * H * 0.28 + Math.sin(t * 0.19) * H * 0.08, 70, H - 70);
@@ -285,6 +308,8 @@
 		function render(points) {
 			ctx.fillStyle = '#0b100d';
 			ctx.fillRect(0, 0, W, H);
+			const stageWidth = stage.getBoundingClientRect().width || W;
+			const pixelScale = Math.max(1, Math.min(2.8, W / Math.max(stageWidth, 240)));
 
 			const shades = ['#243029', '#2e3d33', '#1b251f'];
 			for (const wall of state.walls) {
@@ -303,14 +328,16 @@
 
 			ctx.fillStyle = gradient;
 			ctx.beginPath();
-			ctx.moveTo(light.x, light.y);
-			for (const point of points) ctx.lineTo(point.x, point.y);
+			ctx.moveTo(points[0].x, points[0].y);
+			for (let i = 1; i < points.length; i++) {
+				ctx.lineTo(points[i].x, points[i].y);
+			}
 			ctx.closePath();
 			ctx.fill();
 
 			if (state.showRays) {
 				ctx.strokeStyle = 'rgba(255, 220, 160, 0.11)';
-				ctx.lineWidth = 1;
+				ctx.lineWidth = Math.max(1, pixelScale * 1.1);
 				ctx.beginPath();
 				for (const point of points) {
 					ctx.moveTo(light.x, light.y);
@@ -322,11 +349,11 @@
 
 			ctx.fillStyle = 'rgba(255, 244, 214, 0.2)';
 			ctx.beginPath();
-			ctx.arc(light.x, light.y, 24, 0, Math.PI * 2);
+			ctx.arc(light.x, light.y, 24 * Math.min(2, pixelScale), 0, Math.PI * 2);
 			ctx.fill();
 			ctx.fillStyle = '#fff2d0';
 			ctx.beginPath();
-			ctx.arc(light.x, light.y, 3.5, 0, Math.PI * 2);
+			ctx.arc(light.x, light.y, 3.5 * Math.min(3, pixelScale), 0, Math.PI * 2);
 			ctx.fill();
 		}
 
@@ -380,17 +407,54 @@
 			regenerateWalls();
 		});
 
-		stage.addEventListener('pointermove', event => {
+		const stageHint = document.querySelector('.stage-hint');
+		if (stageHint && coarsePointer) {
+			stageHint.textContent = 'Drag to move the light';
+		}
+
+		function setLightTarget(event) {
 			const rect = stage.getBoundingClientRect();
 			const x = (event.clientX - rect.left) / rect.width * W;
 			const y = (event.clientY - rect.top) / rect.height * H;
 			state.light.targetX = Demo.clamp(x, 20, W - 20);
 			state.light.targetY = Demo.clamp(y, 20, H - 20);
 			state.pointerActive = true;
-		});
+		}
+
+		stage.addEventListener('pointerdown', setLightTarget);
+		stage.addEventListener('pointermove', setLightTarget);
 
 		stage.addEventListener('pointerleave', () => {
 			state.pointerActive = false;
+		});
+
+		stage.addEventListener('pointerup', event => {
+			if (event.pointerType !== 'mouse') state.pointerActive = false;
+		});
+
+		stage.addEventListener('pointercancel', () => {
+			state.pointerActive = false;
+		});
+
+		stage.addEventListener('keydown', event => {
+			const key = event.key.toLowerCase();
+			const step = event.shiftKey ? 80 : 30;
+			let dx = 0;
+			let dy = 0;
+			if (key === 'arrowleft' || key === 'a') dx = -step;
+			else if (key === 'arrowright' || key === 'd') dx = step;
+			else if (key === 'arrowup' || key === 'w') dy = -step;
+			else if (key === 'arrowdown' || key === 's') dy = step;
+			else return;
+
+			event.preventDefault();
+			state.light.targetX = Demo.clamp(state.light.x + dx, 20, W - 20);
+			state.light.targetY = Demo.clamp(state.light.y + dy, 20, H - 20);
+			state.pointerActive = true;
+			clearTimeout(state.idleTimer);
+			state.idleTimer = setTimeout(() => {
+				state.pointerActive = false;
+			}, 2500);
 		});
 
 		setMode('grid');
