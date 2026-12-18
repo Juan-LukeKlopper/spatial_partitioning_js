@@ -334,7 +334,7 @@
 
 			if (!results || results.length === 0) {
 				ctx.fillStyle = '#4f6255';
-				ctx.font = mobile ? '600 14px Karla, sans-serif' : '600 15px Karla, sans-serif';
+				ctx.font = '600 15px Karla, sans-serif';
 				ctx.textBaseline = 'middle';
 				ctx.fillText('Benchmark results will appear here.', mobile ? 18 : 32, height / 2);
 				return;
@@ -346,16 +346,16 @@
 			const logMin = Math.min(-1, Math.floor(Math.log10(Math.max(minValue, 0.0001))));
 			const logMax = Math.max(2, Math.ceil(Math.log10(maxValue)));
 			const plotX = mobile ? 22 : Math.max(150, Math.round(width * 0.2));
-			const valueReserve = mobile ? 68 : 120;
+			const valueReserve = mobile ? 74 : 120;
 			const plotWidth = Math.max(120, width - plotX - valueReserve);
 			const top = mobile ? 18 : 34;
 			const rowHeight = mobile ? 96 : Math.max(82, Math.round((height - 78) / results.length));
 			const barHeight = mobile ? 34 : 56;
 			const tickY = height - (mobile ? 28 : 22);
 			const axisY = height - (mobile ? 8 : 4);
-			const tickFont = mobile ? '600 12px Karla, sans-serif' : '600 13px Karla, sans-serif';
-			const nameFont = mobile ? '700 15px "Bricolage Grotesque", sans-serif' : '700 17px "Bricolage Grotesque", sans-serif';
-			const valueFont = mobile ? '600 14px "Bricolage Grotesque", sans-serif' : '600 16px "Bricolage Grotesque", sans-serif';
+			const tickFont = mobile ? '600 14px Karla, sans-serif' : '600 13px Karla, sans-serif';
+			const nameFont = mobile ? '700 16px "Bricolage Grotesque", sans-serif' : '700 17px "Bricolage Grotesque", sans-serif';
+			const valueFont = mobile ? '600 15px "Bricolage Grotesque", sans-serif' : '600 16px "Bricolage Grotesque", sans-serif';
 
 			const formatTick = exponent => {
 				const value = Math.pow(10, exponent);

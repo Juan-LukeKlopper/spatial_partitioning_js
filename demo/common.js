@@ -118,11 +118,60 @@
 			ctx.fillStyle = this.color + '26';
 			ctx.fill();
 			ctx.fillStyle = 'rgba(17, 22, 16, 0.65)';
-			ctx.font = `600 ${h < 46 ? 10 : 11}px Karla, sans-serif`;
-			if (h >= 46) ctx.fillText('120', 5, 14);
+			const labelSize = h >= 50 ? 12 : h >= 46 ? 11 : 10;
+			ctx.font = `600 ${labelSize}px Karla, sans-serif`;
+			if (h >= 46) ctx.fillText('120', 5, labelSize + 3);
 			ctx.fillText('60', 5, mid + 4);
 		}
 	}
+
+	// Native range inputs jump to the touch point on touchstart, so a vertical
+	// page scroll that starts on a slider can silently change its value.
+	// Restore the starting value when the gesture is clearly a vertical swipe.
+	function guardRangeScroll() {
+		const ranges = document.querySelectorAll('input[type="range"]');
+		for (const input of ranges) {
+			let gesture = null;
+
+			function restore() {
+				if (input.value !== gesture.value) {
+					input.value = gesture.value;
+					input.dispatchEvent(new Event('input', { bubbles: true }));
+				}
+			}
+
+			input.addEventListener('touchstart', event => {
+				if (event.touches.length !== 1) {
+					gesture = null;
+					return;
+				}
+				const touch = event.touches[0];
+				gesture = { x: touch.clientX, y: touch.clientY, value: input.value, reverted: false };
+			}, { passive: true });
+
+			input.addEventListener('touchmove', event => {
+				if (!gesture || event.touches.length !== 1) return;
+				const touch = event.touches[0];
+				const dx = touch.clientX - gesture.x;
+				const dy = touch.clientY - gesture.y;
+				if (!gesture.reverted && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) {
+					gesture.reverted = true;
+				}
+				if (gesture.reverted) restore();
+			}, { passive: true });
+
+			function finish() {
+				if (!gesture) return;
+				if (gesture.reverted) restore();
+				gesture = null;
+			}
+
+			input.addEventListener('touchend', finish, { passive: true });
+			input.addEventListener('touchcancel', finish, { passive: true });
+		}
+	}
+
+	guardRangeScroll();
 
 	window.Demo = { clamp, formatNumber, formatMs, FpsGraph };
 }());
